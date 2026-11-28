@@ -13,13 +13,15 @@ These commands are the same in macOS Terminal and Windows PowerShell.
    npm install
    ```
 
-3. Create your local settings file, then edit `EXPO_PUBLIC_WEB_URL` in it if needed:
+3. Create your local settings file:
 
    ```powershell
    Copy-Item .env.example .env.local
    ```
 
    On macOS: `cp .env.example .env.local`
+
+   `EXPO_PUBLIC_WEB_URL` is only needed for preview/production builds: set it to the hosted web URL. In development the History screen uses the dev server the app is connected to (LAN or `--tunnel`), so leave it empty.
 
 4. Start the dev server:
 
