@@ -1,10 +1,16 @@
 # MediSaathi AI agent — Integration handover
 
+> **Integrated (merged backend).** This module now lives in `server/agent/` and runs inside the main
+> backend (`npm run dev` from `server/`, routes at `/api/agent/*`). Run every command from `server/`:
+> `npm install`, `npm run test:agent` (agent tests), `npm run test:integration` (adapter + HTTP),
+> `npm run typecheck`, and `npm run agent:dev` (this standalone dev server, reads `agent/.env`).
+> Integration points 1 and 2 are implemented in `server/src/agentIntegration/`. See `../INTEGRATION.md`.
+
 **Module:** `server/agent/` (Member 5).
 **For:** Member 4 (Firebase, auth, backend services), Member 2 (app screens), Member 1 (merge and integration),
 Member 6 (on-device reminders).
 
-**Status:** the module works and is tested **standalone**, on synthetic data, a mock data adapter and a
+**Status (before integration):** the module works and is tested **standalone**, on synthetic data, a mock data adapter and a
 DEVELOPMENT/TEST-ONLY mock login. **It is not yet integrated with Member 4's production services.**
 Nothing in `src/` or in Member 4's code was changed.
 
@@ -22,7 +28,7 @@ npm install
 Copy-Item .env.example .env   # macOS: cp .env.example .env   (.env is git-ignored)
 npm test                      # 205 tests, offline, Gemini mocked
 npm run typecheck
-npm run dev                   # http://localhost:5000/api/agent  (AGENT_LLM_MODE=scripted: no key needed)
+npm run agent:dev             # http://localhost:5001/api/agent  (AGENT_LLM_MODE=scripted: no key needed)
 npm run test:live             # optional: real Gemini; needs GEMINI_API_KEY and GEMINI_MODEL in .env
 ```
 
@@ -321,7 +327,7 @@ All people and medicines are fictional. Mock auth needs `AGENT_AUTH_MODE=mock` a
 ### cURL (bash; PowerShell users run `curl.exe` or use `Invoke-RestMethod`)
 
 ```bash
-B=http://localhost:5000/api/agent; H='Content-Type: application/json'
+B=http://localhost:5001/api/agent; H='Content-Type: application/json'
 
 # Workflow 1 — patient reminder draft → approve (or reject)
 curl -s -X POST $B/chat -H "$H" -H "X-Mock-User-Id: mock-patient-ramesh" -d '{"message":"Please organise reminders for my medicines"}'
@@ -342,7 +348,7 @@ curl -s -X POST $B/actions/abc/approve -H "$H" -H "X-Mock-User-Id: mock-patient-
 ```
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:5000/api/agent/chat `
+Invoke-RestMethod -Method Post -Uri http://localhost:5001/api/agent/chat `
   -Headers @{ 'X-Mock-User-Id' = 'mock-patient-ramesh' } -ContentType 'application/json' `
   -Body '{"message":"Please organise reminders for my medicines"}'
 ```

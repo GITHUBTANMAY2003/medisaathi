@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// MediSaathi Firestore security rules.
+//
+// Principles:
+// - A patient can read and write only their own medicines.
+// - A caregiver can READ a patient's data only while an APPROVED link exists.
+//   Link documents have the id "<patientId>_<caregiverId>", so rules can look them up directly.
+// - Nobody writes users (create), dose logs, caregiver links, care plans or invites from the app.
+//   Those writes go through the Express backend (Admin SDK), which also keeps medicine stock correct.
+// - Caregivers never get write access to prescriptions.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isPatient() {
+      return signedIn()
+        && exists(userDoc(request.auth.uid))
+        && get(userDoc(request.auth.uid)).data.role == 'patient';
+    }
+
+    function linkDoc(patientId) {
+      return /databases/$(database)/documents/caregiverLinks/$(patientId + '_' + request.auth.uid);
+    }
+
+    function isApprovedCaregiverOf(patientId) {
+      return signedIn()
+        && exists(linkDoc(patientId))
+        && get(linkDoc(patientId)).data.status == 'APPROVED';
+    }
+
+    function isOwnerOrApprovedCaregiver(patientId) {
+      return signedIn() && (request.auth.uid == patientId || isApprovedCaregiverOf(patientId));
+    }
+
+    function validMedicine(d) {
+      return d.keys().hasOnly(['userId', 'name', 'dosage', 'frequency', 'prescribedTimes', 'stock', 'instructions'])
+        && d.keys().hasAll(['userId', 'name', 'dosage', 'frequency', 'prescribedTimes', 'stock'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.dosage is string && d.dosage.size() > 0 && d.dosage.size() <= 60
+        && d.frequency is string && d.frequency.size() > 0 && d.frequency.size() <= 60
+        && d.prescribedTimes is list && d.prescribedTimes.size() > 0 && d.prescribedTimes.size() <= 12
+        && d.stock is int && d.stock >= 0
+        && (!('instructions' in d) || (d.instructions is string && d.instructions.size() <= 500));
+    }
+
+    match /users/{userId} {
+      allow read: if isOwnerOrApprovedCaregiver(userId);
+      // Profiles are created by POST /auth/register on the backend. Role can never change from the app.
+      allow create, delete: if false;
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'language'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 80
+        && (!('language' in request.resource.data) || request.resource.data.language is string);
+    }
+
+    match /medicines/{medicineId} {
+      allow read: if isOwnerOrApprovedCaregiver(resource.data.userId);
+      allow create: if isPatient()
+        && request.resource.data.userId == request.auth.uid
+        && validMedicine(request.resource.data);
+      allow update: if isPatient()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && validMedicine(request.resource.data);
+      allow delete: if isPatient() && resource.data.userId == request.auth.uid;
+    }
+
+    // Dose logs are written only by the backend (POST /dose-logs) so medicine stock stays consistent.
+    match /doseLogs/{logId} {
+      allow read: if isOwnerOrApprovedCaregiver(resource.data.userId);
+      allow write: if false;
+    }
+
+    match /caregiverLinks/{linkId} {
+      allow read: if signedIn()
+        && (resource.data.patientId == request.auth.uid || resource.data.caregiverId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Written by the AI agent through the backend (Member 5).
+    match /carePlans/{planId} {
+      allow read: if isOwnerOrApprovedCaregiver(resource.data.userId);
+      allow write: if false;
+    }
+
+    match /caregiverInvites/{code} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

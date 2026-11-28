@@ -1,5 +1,11 @@
 # MediSaathi AI agent (`server/agent/`) — Member 5
 
+> **Integrated (merged backend).** This module now lives in `server/agent/` and runs inside the main
+> backend (`npm run dev` from `server/`, routes at `/api/agent/*`). Run every command from `server/`:
+> `npm install`, `npm run test:agent` (agent tests), `npm run test:integration` (adapter + HTTP),
+> `npm run typecheck`, and `npm run agent:dev` (this standalone dev server, reads `agent/.env`).
+> Integration points 1 and 2 are implemented in `server/src/agentIntegration/`. See `../INTEGRATION.md`.
+
 One Gemini function-calling orchestrator behind three REST endpoints. It runs **standalone** on
 synthetic data and a **DEVELOPMENT/TEST-ONLY** mock login. It is not yet integrated with Member 4's
 production services.
@@ -18,7 +24,7 @@ npm install
 Copy-Item .env.example .env      # macOS: cp .env.example .env   (.env is git-ignored)
 npm test                         # 205 tests, offline (Gemini mocked)
 npm run typecheck
-npm run dev                      # http://localhost:5000/api/agent
+npm run agent:dev                # http://localhost:5001/api/agent
 npm run test:live                # optional, real Gemini (needs GEMINI_API_KEY + GEMINI_MODEL)
 ```
 
