@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Text, useTheme } from 'react-native-paper';
 import { router } from 'expo-router';
@@ -16,14 +16,26 @@ export default function CaregiverDashboardScreen() {
   const { user, logout } = useAuth();
   const caregiverId = user?.id ?? '';
 
+  // Track local day so the dose summary auto-refreshes at midnight
+  const [localDayKey, setLocalDayKey] = useState(() => new Date().toDateString());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const today = new Date().toDateString();
+      setLocalDayKey((prev) => (prev !== today ? today : prev));
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   // 1. Fetch linked patient
   const patient = useAsync(() => getLinkedPatient(caregiverId), [caregiverId]);
   const patientId = patient.data?.id;
 
   // 2. Fetch today's dose history for the linked patient
+  //    localDayKey is included so getTodayDoseRange() is recalculated when the day changes.
   const doses = useAsync(
     () => (patientId ? getDoseHistory(patientId, getTodayDoseRange()) : Promise.resolve([])),
-    [patientId ?? ''],
+    [patientId ?? '', localDayKey],
   );
 
   // Refresh functionality: reloads both patient and dose data
@@ -86,8 +98,8 @@ export default function CaregiverDashboardScreen() {
       <DataStatus
         label="Today's dose summary"
         loading={isDoseLoading}
-        error={patient.error ? null : doses.error}
-        onRetry={doses.reload}
+        error={patient.error ?? doses.error}
+        onRetry={patient.error ? patient.reload : doses.reload}
       >
         {!patient.data ? (
           <View style={styles.emptyContainer}>

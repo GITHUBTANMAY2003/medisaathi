@@ -2,7 +2,7 @@
 
 > **Module:** Member 7 — Caregiver UI / QA  
 > **Source:** `.github/ISSUE_TEMPLATE/bug.md` & `ANTIGRAVITY_TEAM_RULES.md` (Section 4, 9, 12)  
-> **Reference Document:** [M7.md](file:///c:/Users/BIT/Desktop/medisaathi/docs/members/M7.md)
+> **Reference Document:** [M7.md](./M7.md)
 
 This document tracks bugs discovered during continuous QA and smoke testing. All entries directly align with the project's GitHub Bug Issue Template (`.github/ISSUE_TEMPLATE/bug.md`).
 
@@ -21,7 +21,10 @@ This document tracks bugs discovered during continuous QA and smoke testing. All
    - **Bug ID:** Unique identifier formatted as `BUG-###` (e.g., `BUG-001`), corresponding to `BUG ID:` and `title: 'BUG-000: '`.
    - **Title:** Concise description of the defect, corresponding to `PROBLEM:`.
    - **Environment:** Build and device details, corresponding to `BUILD / DEVICE:` (e.g., `EAS dev build of 28 Nov, Pixel 7 emulator Android 15`, `Web on Chrome`).
-   - **Steps to Reproduce:** Numbered, deterministic reproduction steps corresponding to `STEPS TO REPRODUCE:`.
+   - **Steps to Reproduce:** Numbered, deterministic reproduction steps corresponding to `STEPS TO REPRODUCE:`. Each set of steps must include:
+     - The existing caregiver-link status at the start of the test (PENDING / APPROVED / REVOKED / none).
+     - Whether the invitation code being tested has been previously redeemed in this session (invitation codes are single-use per app reload; reloading the app resets mock state).
+     - Relevant initial application state (e.g., logged in as caregiver, mock data state, reload status).
    - **Expected Result:** Intended application behavior per requirements, corresponding to `EXPECTED:`.
    - **Actual Result:** Observed erroneous behavior or crash details, corresponding to `ACTUAL:`.
    - **Assigned Member:** Owning module and member responsible for fixing the bug, corresponding to `MODULE / OWNER:` (e.g., `Caregiver Dashboard / Member 7`, `Medicine CRUD / Member 3`).

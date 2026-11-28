@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, Text, TextInput, useTheme } from 'react-native-paper';
 import { router } from 'expo-router';
@@ -15,13 +15,17 @@ export default function LinkPatientScreen() {
   const [result, setResult] = useState<CaregiverLink | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Guard against double-tapping Submit while a request is in flight
+  const inFlight = useRef(false);
+
   const handleSubmit = async (codeToSubmit?: string) => {
+    if (inFlight.current) return;
     const targetCode = (codeToSubmit ?? code).trim().toUpperCase();
     if (!targetCode) {
       setError('Please enter an invitation code.');
       return;
     }
-
+    inFlight.current = true;
     setLoading(true);
     setError(null);
 
@@ -31,16 +35,13 @@ export default function LinkPatientScreen() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to redeem invitation code.');
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   };
 
   const handleBackToDashboard = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(caregiver)');
-    }
+    router.replace('/(caregiver)');
   };
 
   const resetForm = () => {

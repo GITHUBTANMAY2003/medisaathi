@@ -2,7 +2,7 @@
 
 > **Module:** Member 7 — Caregiver UI / QA  
 > **Source:** `ANTIGRAVITY_TEAM_RULES.md` (Section 13 — Definition of done and final QA)  
-> **Reference Document:** [M7.md](file:///c:/Users/BIT/Desktop/medisaathi/docs/members/M7.md)
+> **Reference Document:** [M7.md](./M7.md)
 
 This checklist tracks the end-to-end verification of MediSaathi across target environments prior to the final demonstration.
 
@@ -26,7 +26,7 @@ This checklist tracks the end-to-end verification of MediSaathi across target en
 
 4. **Bug ID Column:**
    - Kept **empty** initially.
-   - If a test fails in any environment, file a corresponding bug in [`docs/qa/bug-log.md`](file:///c:/Users/BIT/Desktop/medisaathi/docs/qa/bug-log.md) using the GitHub issue format (`.github/ISSUE_TEMPLATE/bug.md`) and link its ID here (e.g., `BUG-001`).
+   - If a test fails in any environment, file a corresponding bug in [bug-log.md](./bug-log.md) using the GitHub issue format (`.github/ISSUE_TEMPLATE/bug.md`) and link its ID here (e.g., `BUG-001`).
 
 ---
 
@@ -38,15 +38,23 @@ This checklist tracks the end-to-end verification of MediSaathi across target en
 | Patient can add at least two synthetic medicines using supplied demo prescription details. | | | | | |
 | Medicines appear in today's schedule. | | | | | |
 | Patient can mark a dose as taken and see the updated log. | | | | | |
-| Reminder permission and at least one scheduled reminder are demonstrated on Android. | | | | | |
+| Reminder permission and at least one scheduled reminder are demonstrated on Android. | N/A | | | | |
 | AI can read the authorized medicine list and draft a simple schedule/precautions response. | | | | | |
 | AI explains uncertainty and flags professional-confirmation items. | | | | | |
 | No AI write action happens before explicit approval. | | | | | |
 | Patient can create an invitation and approve a caregiver link. | | | | | |
-| Caregiver can sign in, unlock the protected area, and see only the linked patient. | | | | | |
+| Caregiver can sign in and see only the linked patient (browser/emulator/phone). | | | | | |
+| Biometric unlock is demonstrated on a supported Android device or emulator; fallback is clear. | N/A | | | | |
+| Approved invitation (RAM123) returns existing approved link; caregiver dashboard shows patient immediately. | | | | | |
+| Pending invitation (LAK456) creates a pending link; "Waiting for the patient to approve" message is shown. | | | | | |
+| Invalid or expired invitation code shows a clear error message. | | | | | |
+| Error message after a failed submission is clearly visible to the user. | | | | | |
+| After a failed submission the user can correct the code and retry successfully. | | | | | |
 | Caregiver can view dose history/adherence and refill information. | | | | | |
-| Biometrics are tested on a supported Android device/emulator; fallback is clear. | | | | | |
-| Voice input works on the target Android build, or a clearly labeled manual-text fallback is ready. | | | | | |
-| Offline behavior is demonstrated only if the queue/sync path has been tested. | | | | | |
+| Voice input works on the target Android build, or a clearly labeled manual-text fallback is ready. | N/A | | | | |
+| Offline behavior is demonstrated only if the queue/sync path has been tested. | N/A | | | | |
+| Open patient History in a web browser (via `/web/history` route). | | N/A | N/A | | |
+| Open patient History in Android WebView (from patient History screen). | N/A | | | | |
+| A known synthetic dose record renders correctly in Web History (medicine name, status, scheduled time visible). | | | | | |
 | App has no exposed secrets, unauthorized data access, or unhandled critical crash. | | | | | |
 | Final demo build launches reliably and demo data is reset. | | | | | |
