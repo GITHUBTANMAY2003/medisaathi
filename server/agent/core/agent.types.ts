@@ -38,7 +38,8 @@ export type AdherencePeriod = 'today' | 'last_7_days';
  * UNCONFIRMED = the dose time has passed but nobody confirmed it. It is NOT proof of a missed dose.
  * RECORDED_MISSED = a log explicitly says MISSED.
  */
-export type ScheduleEntryStatus = 'TAKEN' | 'SKIPPED' | 'RECORDED_MISSED' | 'UNCONFIRMED' | 'UPCOMING';
+export type ScheduleEntryStatus =
+  'TAKEN' | 'SKIPPED' | 'RECORDED_MISSED' | 'UNCONFIRMED' | 'UPCOMING';
 
 export interface ScheduleEntry {
   medicineId: string;
@@ -150,7 +151,8 @@ export interface ReminderPlanExecutionResult {
  * PENDING_APPROVAL → REJECTED | EXPIRED
  * FAILED may be approved again (same idempotencyKey). REJECTED, EXPIRED and COMPLETED never execute.
  */
-export type AgentActionStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'COMPLETED' | 'FAILED';
+export type AgentActionStatus =
+  'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'COMPLETED' | 'FAILED';
 
 export type AgentActionType = 'CREATE_REMINDER_PLAN';
 
@@ -231,7 +233,12 @@ export interface ChatSummary {
     confirmedRate: number | null;
   };
   refill?: {
-    needsAttention: Array<{ medicineName: string; state: RefillState; stock?: number; refillThreshold?: number }>;
+    needsAttention: Array<{
+      medicineName: string;
+      state: RefillState;
+      stock?: number;
+      refillThreshold?: number;
+    }>;
   };
 }
 

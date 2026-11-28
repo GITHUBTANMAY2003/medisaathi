@@ -24,7 +24,12 @@ export default function PatientDashboardScreen() {
 
   return (
     <PlaceholderScreen title="Patient Dashboard" owner="Member 2">
-      <DataStatus label="Today's doses" loading={doses.loading} error={doses.error} onRetry={doses.reload}>
+      <DataStatus
+        label="Today's doses"
+        loading={doses.loading}
+        error={doses.error}
+        onRetry={doses.reload}
+      >
         {doses.data?.length ? (
           <Text variant="headlineSmall">
             {doses.data.length} doses today · {taken} taken

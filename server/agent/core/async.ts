@@ -30,10 +30,15 @@ export function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<
 const DEADLINE_MESSAGE = 'deadline exceeded';
 
 /** True for errors produced by withTimeout (the operation's real outcome is unknown). */
-export const isDeadlineError = (error: unknown): boolean => error instanceof AgentError && error.message === DEADLINE_MESSAGE;
+export const isDeadlineError = (error: unknown): boolean =>
+  error instanceof AgentError && error.message === DEADLINE_MESSAGE;
 
 /** Rejects with AgentError(code) if `promise` has not settled within `ms`. */
-export function withTimeout<T>(promise: Promise<T>, ms: number, code: 'DATA_SOURCE_UNAVAILABLE' | 'LLM_TIMEOUT'): Promise<T> {
+export function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  code: 'DATA_SOURCE_UNAVAILABLE' | 'LLM_TIMEOUT',
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => reject(new AgentError(code, DEADLINE_MESSAGE)), ms);

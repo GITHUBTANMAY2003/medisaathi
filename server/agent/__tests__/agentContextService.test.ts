@@ -23,7 +23,11 @@ describe('patient data retrieval (mock adapter)', () => {
 
   it('filters out inactive medicines (Lakshmi’s Vitamin B12)', async () => {
     const meds = await service.getMyMedicines(ctxFor(FIXTURE_IDS.patientLakshmi));
-    assert.deepEqual(meds.map((m) => m.name).sort(), ['Calcium with Vitamin D3', 'Levothyroxine', 'Losartan']);
+    assert.deepEqual(meds.map((m) => m.name).sort(), [
+      'Calcium with Vitamin D3',
+      'Levothyroxine',
+      'Losartan',
+    ]);
   });
 
   it("today's schedule: confirmed, unconfirmed (not missed) and upcoming", async () => {
@@ -43,7 +47,13 @@ describe('patient data retrieval (mock adapter)', () => {
 
   it('7-day adherence keeps recorded-missed and unconfirmed separate', async () => {
     const summary = await service.getAdherenceSummary(ramesh, 'last_7_days');
-    assert.deepEqual(summary.counts, { taken: 24, skipped: 2, recordedMissed: 4, unconfirmed: 3, upcoming: 2 });
+    assert.deepEqual(summary.counts, {
+      taken: 24,
+      skipped: 2,
+      recordedMissed: 4,
+      unconfirmed: 3,
+      upcoming: 2,
+    });
     assert.deepEqual(summary.statusTotals, { TAKEN: 24, PENDING: 5, MISSED: 4, SKIPPED: 2 });
     assert.equal(summary.confirmedRate, 0.73);
     assert.equal(summary.fromDate, '2026-11-22');
@@ -57,7 +67,10 @@ describe('patient data retrieval (mock adapter)', () => {
       ['Amlodipine:LOW', 'Atorvastatin:OK', 'Metformin:OK', 'Pantoprazole:OUT'],
     );
     const lakshmi = await service.getRefillStatus(ctxFor(FIXTURE_IDS.patientLakshmi));
-    assert.equal(lakshmi.find((r) => r.medicineName === 'Calcium with Vitamin D3')?.state, 'UNKNOWN');
+    assert.equal(
+      lakshmi.find((r) => r.medicineName === 'Calcium with Vitamin D3')?.state,
+      'UNKNOWN',
+    );
     const levo = lakshmi.find((r) => r.medicineName === 'Levothyroxine');
     assert.equal(levo?.state, 'THRESHOLD_NOT_SET');
     assert.equal(levo?.refillThreshold, undefined, 'no threshold is invented');
@@ -101,7 +114,9 @@ describe('caregiver relationship validation', () => {
   const service = createAgentContextService();
 
   it('approved caregiver can read the linked patient', async () => {
-    const meds = await service.getMyMedicines(ctxFor(MOCK_IDENTITIES.caregiver, FIXTURE_IDS.patientRamesh));
+    const meds = await service.getMyMedicines(
+      ctxFor(MOCK_IDENTITIES.caregiver, FIXTURE_IDS.patientRamesh),
+    );
     assert.equal(meds.length, 4);
   });
 

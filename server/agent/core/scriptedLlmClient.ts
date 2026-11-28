@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely-typed JSON in a test/dev double; not app code. */
 /**
  * Core AI Engine — offline LLM clients (no network, no API key).
  *
@@ -8,7 +9,8 @@
  */
 import type { LlmClient, LlmMessage, LlmRequest, LlmToolCall, LlmTurn } from './geminiClient';
 
-export type ScriptStep = Partial<LlmTurn> | ((request: LlmRequest) => Partial<LlmTurn> | Promise<Partial<LlmTurn>>);
+export type ScriptStep =
+  Partial<LlmTurn> | ((request: LlmRequest) => Partial<LlmTurn> | Promise<Partial<LlmTurn>>);
 
 export class ScriptedLlmClient implements LlmClient {
   readonly name = 'scripted';
@@ -51,7 +53,8 @@ function pickTool(text: string): LlmToolCall {
   if (/week|7 days|seven days/.test(text) && /adher|summar|missed|taken|how (is|was)/.test(text)) {
     return { name: 'get_adherence_summary', args: { period: 'last_7_days' } };
   }
-  if (/adher|summar|missed|taken|how (is|was)/.test(text)) return { name: 'get_adherence_summary', args: { period: 'today' } };
+  if (/adher|summar|missed|taken|how (is|was)/.test(text))
+    return { name: 'get_adherence_summary', args: { period: 'today' } };
   if (/today|schedule|next|now/.test(text)) return { name: 'get_today_schedule', args: {} };
   return { name: 'get_my_medicines', args: {} };
 }
@@ -99,7 +102,11 @@ function describe(results: ToolResults): string {
       );
     } else if (r.name === 'get_refill_status') {
       const items = (res.items ?? []) as Array<Record<string, any>>;
-      lines.push(items.length === 0 ? 'There are no active medicines to check.' : items.map(describeRefill).join(' '));
+      lines.push(
+        items.length === 0
+          ? 'There are no active medicines to check.'
+          : items.map(describeRefill).join(' '),
+      );
     } else if (r.name === 'propose_reminder_plan') {
       lines.push(
         res.created
@@ -125,12 +132,13 @@ export class DemoLlmClient implements LlmClient {
     if (last.role === 'tool') {
       const wantsReminders = /remind|alarm|notif|set up|setup/.test(text);
       const meds = last.results.find((r) => r.name === 'get_my_medicines')?.response.medicines as
-        | Array<{ medicineId: string }>
-        | undefined;
+        Array<{ medicineId: string }> | undefined;
       if (wantsReminders && meds && meds.length > 0) {
         return {
           text: '',
-          toolCalls: [{ name: 'propose_reminder_plan', args: { medicineIds: meds.map((m) => m.medicineId) } }],
+          toolCalls: [
+            { name: 'propose_reminder_plan', args: { medicineIds: meds.map((m) => m.medicineId) } },
+          ],
           blocked: false,
         };
       }

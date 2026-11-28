@@ -39,7 +39,9 @@ export const getTodayScheduleTool = defineTool({
           dosage: forModel(e.dosage, TEXT_LIMITS.dosage),
           time: e.localTime,
           status: e.status,
-          ...(e.instructions ? { instructions: forModel(e.instructions, TEXT_LIMITS.instructions) } : {}),
+          ...(e.instructions
+            ? { instructions: forModel(e.instructions, TEXT_LIMITS.instructions) }
+            : {}),
         })),
       },
       warnings: totals.UNCONFIRMED > 0 ? [SAFETY_WARNINGS.unconfirmed(totals.UNCONFIRMED)] : [],

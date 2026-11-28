@@ -48,7 +48,9 @@ export function assertMockAuthAllowed(env: MockAuthEnv): void {
     throw new AgentConfigError('mockAgentAuth must never run with NODE_ENV=production');
   }
   if (env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test') {
-    throw new AgentConfigError('mockAgentAuth requires NODE_ENV=development or NODE_ENV=test to be set explicitly');
+    throw new AgentConfigError(
+      'mockAgentAuth requires NODE_ENV=development or NODE_ENV=test to be set explicitly',
+    );
   }
   if (env.AGENT_AUTH_MODE !== 'mock') {
     throw new AgentConfigError('mockAgentAuth requires AGENT_AUTH_MODE=mock');
@@ -63,7 +65,9 @@ export function buildMockAuthContext(userId: string): AuthContext | null {
   }
   const linkedPatientIds =
     user.role === 'caregiver'
-      ? fixtureCaregiverLinks.filter((l) => l.caregiverId === user.id && l.status === 'APPROVED').map((l) => l.patientId)
+      ? fixtureCaregiverLinks
+          .filter((l) => l.caregiverId === user.id && l.status === 'APPROVED')
+          .map((l) => l.patientId)
       : [];
   return Object.freeze({
     userId: user.id,
@@ -82,7 +86,9 @@ export interface MockAgentAuthOptions {
 /** DEVELOPMENT/TEST ONLY middleware that sets req.user from the X-Mock-User-Id header. */
 export function createMockAgentAuth(options: MockAgentAuthOptions): RequestHandler {
   assertMockAuthAllowed(options.env); // refuse to even construct in production
-  (options.warn ?? console.warn)('[agent] MOCK AUTH ENABLED — DEVELOPMENT/TEST ONLY. Do not deploy.');
+  (options.warn ?? console.warn)(
+    '[agent] MOCK AUTH ENABLED — DEVELOPMENT/TEST ONLY. Do not deploy.',
+  );
 
   return function mockAgentAuth(req: Request, res: Response, next: NextFunction): void {
     // Re-checked per request so a runtime env change still fails closed.

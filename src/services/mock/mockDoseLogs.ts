@@ -7,7 +7,12 @@ import { mockMedicines } from './mockMedicines';
 const DAYS = 7;
 
 /** Which past days (1 = yesterday … 6) each dose slot was missed or skipped. Fixed so data is stable. */
-const NIGHT_PATTERN: Record<number, DoseStatus> = { 1: 'MISSED', 3: 'MISSED', 4: 'SKIPPED', 5: 'MISSED' };
+const NIGHT_PATTERN: Record<number, DoseStatus> = {
+  1: 'MISSED',
+  3: 'MISSED',
+  4: 'SKIPPED',
+  5: 'MISSED',
+};
 const DAY_PATTERN: Record<number, DoseStatus> = { 2: 'MISSED', 6: 'SKIPPED' };
 
 function atTime(dayOffset: number, time: string): Date {

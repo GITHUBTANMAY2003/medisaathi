@@ -8,7 +8,10 @@
  */
 import type { RequestHandler, Router } from 'express';
 
-import { type AgentContextService, createAgentContextService } from './adapters/agentContextService';
+import {
+  type AgentContextService,
+  createAgentContextService,
+} from './adapters/agentContextService';
 import { type AgentEnv, loadAgentEnv } from './config/env';
 import { createAgentController } from './controllers/agentController';
 import { AgentActionService } from './core/agentActionService';
@@ -47,7 +50,9 @@ export interface AgentModule {
 export function createLlmClient(env: AgentEnv): LlmClient {
   if (env.AGENT_LLM_MODE === 'scripted') {
     if (env.NODE_ENV === 'production') {
-      throw new AgentConfigError('AGENT_LLM_MODE=scripted (offline demo model) is not allowed in production');
+      throw new AgentConfigError(
+        'AGENT_LLM_MODE=scripted (offline demo model) is not allowed in production',
+      );
     }
     return new DemoLlmClient();
   }
@@ -61,7 +66,11 @@ export function createAgentModule(options: AgentModuleOptions = {}): AgentModule
   const conversationStore = options.conversationStore ?? new InMemoryConversationStore();
   const llm = options.llm ?? createLlmClient(env);
 
-  const actionService = new AgentActionService({ repository: actionRepository, contextService, ttlMs: env.AGENT_ACTION_TTL_MS });
+  const actionService = new AgentActionService({
+    repository: actionRepository,
+    contextService,
+    ttlMs: env.AGENT_ACTION_TTL_MS,
+  });
   const orchestrator = new AgentOrchestrator({
     llm,
     contextService,

@@ -4,6 +4,7 @@
  */
 import { mockCaregiverLinks } from './mockCaregiverLinks';
 import { mockDoseLogs } from './mockDoseLogs';
+import { mockInvitations } from './mockInvitations';
 import { mockMedicines } from './mockMedicines';
 import { mockUsers } from './mockUsers';
 
@@ -12,6 +13,7 @@ export const mockDb = {
   medicines: [...mockMedicines],
   doseLogs: [...mockDoseLogs],
   caregiverLinks: [...mockCaregiverLinks],
+  invitations: [...mockInvitations],
 };
 
 /** Simulated network delay for mock services. */

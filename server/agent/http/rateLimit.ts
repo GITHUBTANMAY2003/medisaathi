@@ -48,7 +48,10 @@ export function createRateLimiter(options: RateLimitOptions): RequestHandler {
 
     entry.count += 1;
     if (entry.count > options.max) {
-      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((entry.start + options.windowMs - t) / 1000))));
+      res.setHeader(
+        'Retry-After',
+        String(Math.max(1, Math.ceil((entry.start + options.windowMs - t) / 1000))),
+      );
       next(new AgentError('RATE_LIMITED', 'per-user request limit reached'));
       return;
     }

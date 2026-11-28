@@ -7,7 +7,17 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+} from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
 import { linkIdFor } from '../../src/types/medisaathi';
@@ -78,11 +88,15 @@ beforeEach(async () => {
       createdAt: '2026-11-28T00:00:00.000Z',
       expiresAt: '2026-11-28T00:10:00.000Z',
     });
-    await setDoc(doc(db, 'carePlans/p-alice'), { userId: 'alice', createdAt: '2026-11-28T00:00:00.000Z' });
+    await setDoc(doc(db, 'carePlans/p-alice'), {
+      userId: 'alice',
+      createdAt: '2026-11-28T00:00:00.000Z',
+    });
   });
 });
 
-const as = (uid: string | null) => (uid ? env.authenticatedContext(uid).firestore() : env.unauthenticatedContext().firestore());
+const as = (uid: string | null) =>
+  uid ? env.authenticatedContext(uid).firestore() : env.unauthenticatedContext().firestore();
 
 describe('signed-out users', () => {
   it('can read and write nothing', async () => {
@@ -129,7 +143,9 @@ describe('medicines', () => {
   });
 
   it('rejects malformed medicines', async () => {
-    await assertFails(setDoc(doc(as('alice'), 'medicines/bad'), { ...medicine('alice'), stock: -1 }));
+    await assertFails(
+      setDoc(doc(as('alice'), 'medicines/bad'), { ...medicine('alice'), stock: -1 }),
+    );
     await assertFails(setDoc(doc(as('alice'), 'medicines/bad2'), { userId: 'alice', name: 'x' }));
   });
 
@@ -149,9 +165,15 @@ describe('medicines', () => {
   it('listing is limited to what you may read: no "read all medicines"', async () => {
     const all = collection(as('bob'), 'medicines');
     await assertFails(getDocs(all));
-    await assertSucceeds(getDocs(query(collection(as('bob'), 'medicines'), where('userId', '==', 'bob'))));
-    await assertFails(getDocs(query(collection(as('bob'), 'medicines'), where('userId', '==', 'alice'))));
-    await assertSucceeds(getDocs(query(collection(as('carol'), 'medicines'), where('userId', '==', 'alice'))));
+    await assertSucceeds(
+      getDocs(query(collection(as('bob'), 'medicines'), where('userId', '==', 'bob'))),
+    );
+    await assertFails(
+      getDocs(query(collection(as('bob'), 'medicines'), where('userId', '==', 'alice'))),
+    );
+    await assertSucceeds(
+      getDocs(query(collection(as('carol'), 'medicines'), where('userId', '==', 'alice'))),
+    );
   });
 });
 
@@ -164,7 +186,9 @@ describe('dose logs', () => {
   });
 
   it('nobody can write dose logs from a client (the backend keeps stock consistent)', async () => {
-    await assertFails(setDoc(doc(as('alice'), 'doseLogs/new'), { userId: 'alice', status: 'TAKEN' }));
+    await assertFails(
+      setDoc(doc(as('alice'), 'doseLogs/new'), { userId: 'alice', status: 'TAKEN' }),
+    );
     await assertFails(updateDoc(doc(as('alice'), 'doseLogs/l-alice'), { status: 'MISSED' }));
     await assertFails(deleteDoc(doc(as('alice'), 'doseLogs/l-alice')));
     await assertFails(updateDoc(doc(as('carol'), 'doseLogs/l-alice'), { status: 'MISSED' }));
@@ -179,12 +203,18 @@ describe('caregiver links, invites and care plans', () => {
     await assertFails(getDoc(doc(as('bob'), `caregiverLinks/${id}`)));
     await assertFails(getDoc(doc(as('dave'), `caregiverLinks/${id}`)));
     // A caregiver cannot approve their own pending request.
-    await assertFails(updateDoc(doc(as('dave'), `caregiverLinks/${linkIdFor('alice', 'dave')}`), { status: 'APPROVED' }));
-    await assertFails(setDoc(doc(as('dave'), `caregiverLinks/${linkIdFor('bob', 'dave')}`), {
-      patientId: 'bob',
-      caregiverId: 'dave',
-      status: 'APPROVED',
-    }));
+    await assertFails(
+      updateDoc(doc(as('dave'), `caregiverLinks/${linkIdFor('alice', 'dave')}`), {
+        status: 'APPROVED',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(as('dave'), `caregiverLinks/${linkIdFor('bob', 'dave')}`), {
+        patientId: 'bob',
+        caregiverId: 'dave',
+        status: 'APPROVED',
+      }),
+    );
     await assertFails(updateDoc(doc(as('alice'), `caregiverLinks/${id}`), { status: 'REVOKED' }));
   });
 

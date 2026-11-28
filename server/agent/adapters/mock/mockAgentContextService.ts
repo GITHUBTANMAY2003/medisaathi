@@ -75,7 +75,10 @@ export class MockAgentContextService implements AgentContextService {
     };
   }
 
-  async getAdherenceSummary(ctx: AgentRequestContext, period: AdherencePeriod): Promise<AdherenceSummary> {
+  async getAdherenceSummary(
+    ctx: AgentRequestContext,
+    period: AdherencePeriod,
+  ): Promise<AdherenceSummary> {
     await this.enter(ctx, 'getAdherenceSummary');
     return summarizeAdherence({
       medicines: this.activeMedicines(ctx.patientId),
@@ -124,7 +127,8 @@ export class MockAgentContextService implements AgentContextService {
     };
     this.executionCount += 1;
     // Mock "active reminder" state: approved configuration per medicine (replaces earlier config).
-    const patientReminders = this.activeReminders.get(plan.patientId) ?? new Map<string, string[]>();
+    const patientReminders =
+      this.activeReminders.get(plan.patientId) ?? new Map<string, string[]>();
     for (const r of reminders) {
       patientReminders.set(r.medicineId, [...r.times]);
     }
@@ -142,7 +146,9 @@ export class MockAgentContextService implements AgentContextService {
 
   /** Active reminder configuration for a patient after approvals: { medicineId: times }. */
   getActiveRemindersForTest(patientId: string): Record<string, string[]> {
-    return Object.fromEntries(clone([...(this.activeReminders.get(patientId) ?? new Map()).entries()]));
+    return Object.fromEntries(
+      clone([...(this.activeReminders.get(patientId) ?? new Map()).entries()]),
+    );
   }
 
   /** Simulate a teammate editing a medicine between proposal and approval. */

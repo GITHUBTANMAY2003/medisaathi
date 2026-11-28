@@ -18,7 +18,13 @@ import { addDaysToDateKey, localDateKey } from './time';
 
 const PERIOD_DAYS: Record<AdherencePeriod, number> = { today: 1, last_7_days: 7 };
 
-const emptyCounts = (): AdherenceCounts => ({ taken: 0, skipped: 0, recordedMissed: 0, unconfirmed: 0, upcoming: 0 });
+const emptyCounts = (): AdherenceCounts => ({
+  taken: 0,
+  skipped: 0,
+  recordedMissed: 0,
+  unconfirmed: 0,
+  upcoming: 0,
+});
 
 function addEntry(counts: AdherenceCounts, entry: ScheduleEntry): void {
   switch (entry.status) {
@@ -64,7 +70,10 @@ export function summarizeAdherence(input: AdherenceInput): AdherenceSummary {
   const fromDate = addDaysToDateKey(toDate, -(PERIOD_DAYS[period] - 1));
 
   const counts = emptyCounts();
-  const perMedicine = new Map<string, { medicineId: string; medicineName: string; counts: AdherenceCounts }>();
+  const perMedicine = new Map<
+    string,
+    { medicineId: string; medicineName: string; counts: AdherenceCounts }
+  >();
 
   for (let offset = PERIOD_DAYS[period] - 1; offset >= 0; offset -= 1) {
     const dateKey = addDaysToDateKey(toDate, -offset);
@@ -72,7 +81,11 @@ export function summarizeAdherence(input: AdherenceInput): AdherenceSummary {
       addEntry(counts, entry);
       let row = perMedicine.get(entry.medicineId);
       if (!row) {
-        row = { medicineId: entry.medicineId, medicineName: entry.medicineName, counts: emptyCounts() };
+        row = {
+          medicineId: entry.medicineId,
+          medicineName: entry.medicineName,
+          counts: emptyCounts(),
+        };
         perMedicine.set(entry.medicineId, row);
       }
       addEntry(row.counts, entry);
@@ -88,6 +101,8 @@ export function summarizeAdherence(input: AdherenceInput): AdherenceSummary {
     counts,
     statusTotals: toStatusTotals(counts),
     confirmedRate: due === 0 ? null : Math.round((counts.taken / due) * 100) / 100,
-    perMedicine: [...perMedicine.values()].sort((a, b) => a.medicineName.localeCompare(b.medicineName)),
+    perMedicine: [...perMedicine.values()].sort((a, b) =>
+      a.medicineName.localeCompare(b.medicineName),
+    ),
   };
 }

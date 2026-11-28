@@ -21,7 +21,13 @@ import { createMockAgentAuth } from '../adapters/mockAgentAuth';
 
 export interface AgentRouterDeps {
   controller: AgentController;
-  env: Pick<AgentEnv, 'NODE_ENV' | 'AGENT_AUTH_MODE' | 'AGENT_CHAT_RATE_LIMIT_PER_MIN' | 'AGENT_ACTION_RATE_LIMIT_PER_MIN'>;
+  env: Pick<
+    AgentEnv,
+    | 'NODE_ENV'
+    | 'AGENT_AUTH_MODE'
+    | 'AGENT_CHAT_RATE_LIMIT_PER_MIN'
+    | 'AGENT_ACTION_RATE_LIMIT_PER_MIN'
+  >;
   /** Supply a real auth middleware here. When omitted, DEV-ONLY mock auth is used (fails closed in production). */
   authMiddleware?: RequestHandler;
   log?: (line: string) => void;
@@ -29,7 +35,9 @@ export interface AgentRouterDeps {
 
 export function createAgentRouter(deps: AgentRouterDeps): Router {
   // TODO(member-4-integration): Replace with real service import (Member 4 auth middleware).
-  const auth = deps.authMiddleware ?? createMockAgentAuth({ env: deps.env, ...(deps.log ? { warn: deps.log } : {}) });
+  const auth =
+    deps.authMiddleware ??
+    createMockAgentAuth({ env: deps.env, ...(deps.log ? { warn: deps.log } : {}) });
 
   const router = Router();
   router.use(requestIdMiddleware);
@@ -37,8 +45,14 @@ export function createAgentRouter(deps: AgentRouterDeps): Router {
   router.use(express.json({ limit: '16kb', strict: true }));
 
   // Per-user limits (after auth, so they key on the verified identity).
-  const chatLimit = createRateLimiter({ max: deps.env.AGENT_CHAT_RATE_LIMIT_PER_MIN, windowMs: 60_000 });
-  const actionLimit = createRateLimiter({ max: deps.env.AGENT_ACTION_RATE_LIMIT_PER_MIN, windowMs: 60_000 });
+  const chatLimit = createRateLimiter({
+    max: deps.env.AGENT_CHAT_RATE_LIMIT_PER_MIN,
+    windowMs: 60_000,
+  });
+  const actionLimit = createRateLimiter({
+    max: deps.env.AGENT_ACTION_RATE_LIMIT_PER_MIN,
+    windowMs: 60_000,
+  });
 
   router.post('/chat', chatLimit, deps.controller.chat);
   router.post('/actions/:actionId/approve', actionLimit, deps.controller.approveAction);

@@ -47,9 +47,15 @@ import {
 /** The backend functions this adapter needs. Defaults to the real Firestore service. */
 export interface AgentDataSource {
   listMedicines(patientId: string): Promise<WithId<StoredMedicine>[]>;
-  listDoseLogs(patientId: string, query: { from: string; to: string; limit: number }): Promise<WithId<StoredDoseLog>[]>;
+  listDoseLogs(
+    patientId: string,
+    query: { from: string; to: string; limit: number },
+  ): Promise<WithId<StoredDoseLog>[]>;
   getCarePlan(planId: string): Promise<WithId<CarePlan> | null>;
-  saveCarePlanIfAbsent(planId: string, plan: CarePlan): Promise<{ created: boolean; plan: WithId<CarePlan> }>;
+  saveCarePlanIfAbsent(
+    planId: string,
+    plan: CarePlan,
+  ): Promise<{ created: boolean; plan: WithId<CarePlan> }>;
 }
 
 export const firestoreDataSource: AgentDataSource = {
@@ -74,7 +80,8 @@ interface StoredPlanResult {
   reminders: ReminderPlanExecutionResult['reminders'];
 }
 
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
 /** Stored medicine -> the agent's read model. Every stored medicine is active (the backend deletes, it never deactivates). */
 export function toAgentMedicine(doc: WithId<StoredMedicine>): Medicine {
@@ -87,10 +94,14 @@ export function toAgentMedicine(doc: WithId<StoredMedicine>): Medicine {
     name: doc.name,
     dosage: doc.dosage,
     frequency: doc.frequency,
-    prescribedTimes: Array.isArray(doc.prescribedTimes) ? doc.prescribedTimes.filter((t) => typeof t === 'string') : [],
+    prescribedTimes: Array.isArray(doc.prescribedTimes)
+      ? doc.prescribedTimes.filter((t) => typeof t === 'string')
+      : [],
     ...(isCount(doc.stock) ? { stock: doc.stock } : {}),
     ...(isCount(threshold) ? { refillThreshold: threshold } : {}),
-    ...(typeof doc.instructions === 'string' && doc.instructions.length > 0 ? { instructions: doc.instructions } : {}),
+    ...(typeof doc.instructions === 'string' && doc.instructions.length > 0
+      ? { instructions: doc.instructions }
+      : {}),
     active: true,
   };
 }
@@ -123,19 +134,40 @@ export class FirestoreAgentContextService implements AgentContextService {
 
   async getTodaySchedule(ctx: AgentRequestContext): Promise<TodaySchedule> {
     assertCanActForPatient(ctx.auth, ctx.patientId);
-    const [medicines, doseLogs] = await Promise.all([this.activeMedicines(ctx.patientId), this.recentDoseLogs(ctx)]);
+    const [medicines, doseLogs] = await Promise.all([
+      this.activeMedicines(ctx.patientId),
+      this.recentDoseLogs(ctx),
+    ]);
     const date = localDateKey(ctx.now, ctx.timeZone);
     return {
       date,
       timeZone: ctx.timeZone,
-      entries: buildDaySchedule({ medicines, doseLogs, dateKey: date, timeZone: ctx.timeZone, now: ctx.now }),
+      entries: buildDaySchedule({
+        medicines,
+        doseLogs,
+        dateKey: date,
+        timeZone: ctx.timeZone,
+        now: ctx.now,
+      }),
     };
   }
 
-  async getAdherenceSummary(ctx: AgentRequestContext, period: AdherencePeriod): Promise<AdherenceSummary> {
+  async getAdherenceSummary(
+    ctx: AgentRequestContext,
+    period: AdherencePeriod,
+  ): Promise<AdherenceSummary> {
     assertCanActForPatient(ctx.auth, ctx.patientId);
-    const [medicines, doseLogs] = await Promise.all([this.activeMedicines(ctx.patientId), this.recentDoseLogs(ctx)]);
-    return summarizeAdherence({ medicines, doseLogs, period, timeZone: ctx.timeZone, now: ctx.now });
+    const [medicines, doseLogs] = await Promise.all([
+      this.activeMedicines(ctx.patientId),
+      this.recentDoseLogs(ctx),
+    ]);
+    return summarizeAdherence({
+      medicines,
+      doseLogs,
+      period,
+      timeZone: ctx.timeZone,
+      now: ctx.now,
+    });
   }
 
   async getRefillStatus(ctx: AgentRequestContext): Promise<RefillStatus[]> {
@@ -187,7 +219,9 @@ export class FirestoreAgentContextService implements AgentContextService {
       ...result,
     };
 
-    const saved = await this.guard('saveCarePlanIfAbsent', () => this.data.saveCarePlanIfAbsent(planId, document));
+    const saved = await this.guard('saveCarePlanIfAbsent', () =>
+      this.data.saveCarePlanIfAbsent(planId, document),
+    );
     // Lost a race with a concurrent approval of the same draft: report the stored plan, write nothing.
     if (!saved.created) return replayOf(saved.plan);
     return { planId: saved.plan.id, alreadyExecuted: false, ...result };
@@ -204,11 +238,14 @@ export class FirestoreAgentContextService implements AgentContextService {
   private async recentDoseLogs(ctx: AgentRequestContext): Promise<DoseLog[]> {
     const today = localDateKey(ctx.now, ctx.timeZone);
     const from = zonedTimeToUtc(addDaysToDateKey(today, -7), '00:00', ctx.timeZone).toISOString();
-    const to = new Date(zonedTimeToUtc(addDaysToDateKey(today, 2), '00:00', ctx.timeZone).getTime() - 1).toISOString();
+    const to = new Date(
+      zonedTimeToUtc(addDaysToDateKey(today, 2), '00:00', ctx.timeZone).getTime() - 1,
+    ).toISOString();
     const docs = await this.guard('listDoseLogs', () =>
       this.data.listDoseLogs(ctx.patientId, { from, to, limit: DOSE_LOG_LIMIT }),
     );
-    if (docs.length >= DOSE_LOG_LIMIT) this.log(`[agent-adapter] listDoseLogs hit the ${DOSE_LOG_LIMIT} limit; oldest logs omitted`);
+    if (docs.length >= DOSE_LOG_LIMIT)
+      this.log(`[agent-adapter] listDoseLogs hit the ${DOSE_LOG_LIMIT} limit; oldest logs omitted`);
     return docs.filter((doc) => doc.userId === ctx.patientId).map(toAgentDoseLog);
   }
 
@@ -218,7 +255,9 @@ export class FirestoreAgentContextService implements AgentContextService {
       return await run();
     } catch (error) {
       if (isAgentError(error)) throw error;
-      this.log(`[agent-adapter] ${operation} failed: ${error instanceof Error ? error.name : typeof error}`);
+      this.log(
+        `[agent-adapter] ${operation} failed: ${error instanceof Error ? error.name : typeof error}`,
+      );
       throw new AgentError('DATA_SOURCE_UNAVAILABLE', `${operation} failed`);
     }
   }

@@ -28,7 +28,9 @@ function runMiddleware(headers: Record<string, string>, body: unknown = {}, env 
 
 describe('mock patient authentication', () => {
   it('injects a typed patient identity into req.user', () => {
-    const { req, nextArg, resHeaders } = runMiddleware({ 'X-Mock-User-Id': MOCK_IDENTITIES.patient });
+    const { req, nextArg, resHeaders } = runMiddleware({
+      'X-Mock-User-Id': MOCK_IDENTITIES.patient,
+    });
     assert.equal(nextArg, undefined);
     assert.deepEqual(req.user, {
       userId: FIXTURE_IDS.patientRamesh,
@@ -54,7 +56,9 @@ describe('mock caregiver authentication', () => {
   });
 
   it('REVOKED links are excluded (Arjun → Lakshmi only)', () => {
-    assert.deepEqual(buildMockAuthContext(FIXTURE_IDS.caregiverArjun)?.linkedPatientIds, [FIXTURE_IDS.patientLakshmi]);
+    assert.deepEqual(buildMockAuthContext(FIXTURE_IDS.caregiverArjun)?.linkedPatientIds, [
+      FIXTURE_IDS.patientLakshmi,
+    ]);
   });
 
   it('unlinked caregiver has an empty scope', () => {
@@ -77,7 +81,10 @@ describe('unauthorized requests', () => {
   });
 
   it('never takes identity from the request body', () => {
-    const { req, nextArg } = runMiddleware({}, { userId: FIXTURE_IDS.patientRamesh, role: 'patient' });
+    const { req, nextArg } = runMiddleware(
+      {},
+      { userId: FIXTURE_IDS.patientRamesh, role: 'patient' },
+    );
     assert.ok(nextArg instanceof AgentError && nextArg.code === 'UNAUTHENTICATED');
     assert.equal(req.user, undefined);
   });
@@ -86,14 +93,24 @@ describe('unauthorized requests', () => {
 describe('fail closed outside development/test', () => {
   it('refuses to construct in production', () => {
     assert.throws(
-      () => createMockAgentAuth({ env: { NODE_ENV: 'production', AGENT_AUTH_MODE: 'mock' }, warn: quiet }),
+      () =>
+        createMockAgentAuth({
+          env: { NODE_ENV: 'production', AGENT_AUTH_MODE: 'mock' },
+          warn: quiet,
+        }),
       AgentConfigError,
     );
   });
 
   it('refuses unless AGENT_AUTH_MODE is exactly "mock"', () => {
-    assert.throws(() => assertMockAuthAllowed({ NODE_ENV: 'development', AGENT_AUTH_MODE: 'disabled' }), AgentConfigError);
-    assert.throws(() => assertMockAuthAllowed({ NODE_ENV: 'development', AGENT_AUTH_MODE: '' }), AgentConfigError);
+    assert.throws(
+      () => assertMockAuthAllowed({ NODE_ENV: 'development', AGENT_AUTH_MODE: 'disabled' }),
+      AgentConfigError,
+    );
+    assert.throws(
+      () => assertMockAuthAllowed({ NODE_ENV: 'development', AGENT_AUTH_MODE: '' }),
+      AgentConfigError,
+    );
   });
 
   it('rejects requests if the environment flips to production at runtime', () => {
@@ -102,7 +119,11 @@ describe('fail closed outside development/test', () => {
     env.NODE_ENV = 'production';
     let nextArg: unknown;
     const req = { get: () => MOCK_IDENTITIES.patient } as unknown as Request;
-    middleware(req, { setHeader() {} } as unknown as Response, ((a?: unknown) => (nextArg = a)) as NextFunction);
+    middleware(
+      req,
+      { setHeader() {} } as unknown as Response,
+      ((a?: unknown) => (nextArg = a)) as NextFunction,
+    );
     assert.ok(nextArg instanceof AgentError && nextArg.code === 'MOCK_AUTH_DISABLED');
     assert.equal(req.user, undefined);
   });

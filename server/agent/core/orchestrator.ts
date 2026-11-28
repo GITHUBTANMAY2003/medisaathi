@@ -27,7 +27,12 @@ import { AgentChatResponseSchema } from './responseSchema';
 import { SAFETY_WARNINGS, guardFinalText, warningsForUserMessage } from './safetyGuards';
 import { buildSystemPrompt, wrapUserMessage } from './systemPrompt';
 import { TOOL_DECLARATIONS } from './toolDefinitions';
-import { type ToolRunState, assertTrustedContext, createToolRunState, executeToolCall } from './toolExecutor';
+import {
+  type ToolRunState,
+  assertTrustedContext,
+  createToolRunState,
+  executeToolCall,
+} from './toolExecutor';
 
 export interface OrchestratorLimits {
   maxModelTurns: number;
@@ -77,7 +82,11 @@ export class AgentOrchestrator {
     this.limits = { ...DEFAULT_LIMITS, ...deps.limits };
   }
 
-  async run(ctx: AgentRequestContext, userMessage: string, options: RunOptions = {}): Promise<AgentChatResponse> {
+  async run(
+    ctx: AgentRequestContext,
+    userMessage: string,
+    options: RunOptions = {},
+  ): Promise<AgentChatResponse> {
     assertTrustedContext(ctx);
     const conversation = await this.loadConversation(ctx, options.conversationId);
 
@@ -90,12 +99,21 @@ export class AgentOrchestrator {
 
     try {
       // Preflight through the adapter: enforces scope early and tells the model only a count.
-      const activeMedicineCount = (await raceAbort(this.deps.contextService.getMyMedicines(ctx), controller.signal)).length;
+      const activeMedicineCount = (
+        await raceAbort(this.deps.contextService.getMyMedicines(ctx), controller.signal)
+      ).length;
       if (activeMedicineCount === 0) {
         state.warnings.push(SAFETY_WARNINGS.noMedicines);
       }
 
-      const { text, rounds } = await this.loop(ctx, userMessage, conversation, activeMedicineCount, state, controller.signal);
+      const { text, rounds } = await this.loop(
+        ctx,
+        userMessage,
+        conversation,
+        activeMedicineCount,
+        state,
+        controller.signal,
+      );
       const guarded = guardFinalText(text);
 
       const warnings = [...warningsForUserMessage(userMessage), ...state.warnings];
@@ -109,7 +127,9 @@ export class AgentOrchestrator {
         conversationId: conversation?.conversationId ?? randomUUID(),
         message: guarded.text,
         ...(Object.keys(state.summary).length > 0 ? { summary: state.summary } : {}),
-        ...(pending ? { pendingAction: pending, pendingActionId: pending.actionId, reason: PROPOSAL_REASON } : {}),
+        ...(pending
+          ? { pendingAction: pending, pendingActionId: pending.actionId, reason: PROPOSAL_REASON }
+          : {}),
         actions: pending ? [pending] : [],
         warnings: [...new Set(warnings)],
         requiresApproval: pending !== undefined,
@@ -121,7 +141,13 @@ export class AgentOrchestrator {
         throw new AgentError('RESPONSE_INVALID', 'chat response failed schema validation');
       }
 
-      await this.saveConversation(ctx, response.conversationId, conversation, userMessage, response.message);
+      await this.saveConversation(
+        ctx,
+        response.conversationId,
+        conversation,
+        userMessage,
+        response.message,
+      );
       return response;
     } catch (error) {
       await this.deps.actionService.discard(state.createdActionIds);
@@ -151,14 +177,22 @@ export class AgentOrchestrator {
       ...historyMessages(conversation),
       { role: 'user', text: wrapUserMessage(userMessage) },
     ];
-    const toolDeps = { contextService: this.deps.contextService, actionService: this.deps.actionService };
+    const toolDeps = {
+      contextService: this.deps.contextService,
+      actionService: this.deps.actionService,
+    };
     let malformedRetries = 0;
 
     for (let round = 1; round <= this.limits.maxModelTurns; round += 1) {
       if (signal.aborted) {
         throw new AgentError('LLM_TIMEOUT', 'overall chat timeout');
       }
-      const turn = await this.deps.llm.generate({ systemInstruction, messages, tools: [...TOOL_DECLARATIONS], signal });
+      const turn = await this.deps.llm.generate({
+        systemInstruction,
+        messages,
+        tools: [...TOOL_DECLARATIONS],
+        signal,
+      });
 
       if (turn.blocked) {
         return { text: '', rounds: round };
@@ -184,7 +218,10 @@ export class AgentOrchestrator {
       const results: LlmToolResult[] = [];
       for (const call of turn.toolCalls) {
         // The overall deadline also bounds adapter calls made by tools.
-        const response = await raceAbort(executeToolCall(call, ctx, toolDeps, state, this.limits), signal);
+        const response = await raceAbort(
+          executeToolCall(call, ctx, toolDeps, state, this.limits),
+          signal,
+        );
         results.push({ ...(call.id ? { id: call.id } : {}), name: call.name, response });
       }
       messages.push({ role: 'tool', results });
@@ -195,7 +232,10 @@ export class AgentOrchestrator {
 
   // ─── Conversation memory ───────────────────────────────────────────────────
 
-  private async loadConversation(ctx: AgentRequestContext, conversationId?: string): Promise<ConversationRecord | null> {
+  private async loadConversation(
+    ctx: AgentRequestContext,
+    conversationId?: string,
+  ): Promise<ConversationRecord | null> {
     if (!conversationId) {
       return null;
     }

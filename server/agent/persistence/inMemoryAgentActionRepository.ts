@@ -90,7 +90,11 @@ export class InMemoryAgentActionRepository implements AgentActionRepository {
   async countPendingByActor(actorUserId: string, now: Date): Promise<number> {
     let count = 0;
     for (const action of this.byId.values()) {
-      if (action.actorUserId === actorUserId && action.status === 'PENDING_APPROVAL' && new Date(action.expiresAt) > now) {
+      if (
+        action.actorUserId === actorUserId &&
+        action.status === 'PENDING_APPROVAL' &&
+        new Date(action.expiresAt) > now
+      ) {
         count += 1;
       }
     }

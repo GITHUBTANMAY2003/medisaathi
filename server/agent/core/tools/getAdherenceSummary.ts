@@ -16,7 +16,11 @@ export const getAdherenceSummaryTool = defineTool({
     parametersJsonSchema: {
       type: 'object',
       properties: {
-        period: { type: 'string', enum: ['today', 'last_7_days'], description: 'Time window to summarize.' },
+        period: {
+          type: 'string',
+          enum: ['today', 'last_7_days'],
+          description: 'Time window to summarize.',
+        },
       },
       required: ['period'],
     },
@@ -32,7 +36,10 @@ export const getAdherenceSummaryTool = defineTool({
         statusTotals: s.statusTotals,
         detail: s.counts,
         confirmedRate: s.confirmedRate,
-        perMedicine: s.perMedicine.map((m) => ({ medicineName: forModel(m.medicineName, TEXT_LIMITS.name), counts: m.counts })),
+        perMedicine: s.perMedicine.map((m) => ({
+          medicineName: forModel(m.medicineName, TEXT_LIMITS.name),
+          counts: m.counts,
+        })),
       },
       warnings: s.counts.unconfirmed > 0 ? [SAFETY_WARNINGS.unconfirmed(s.counts.unconfirmed)] : [],
       summary: {

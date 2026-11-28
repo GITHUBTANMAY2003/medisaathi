@@ -21,14 +21,18 @@ function initApp(): App {
 
   const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || undefined;
   const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  const usingEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST);
+  const usingEmulator = Boolean(
+    process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST,
+  );
 
   if (serviceAccountJson) {
     let parsed: unknown;
     try {
       parsed = JSON.parse(serviceAccountJson);
     } catch {
-      throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON. Paste the whole key file on one line.');
+      throw new Error(
+        'FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON. Paste the whole key file on one line.',
+      );
     }
     return initializeApp({ credential: cert(parsed as Parameters<typeof cert>[0]), projectId });
   }
@@ -38,7 +42,9 @@ function initApp(): App {
   }
 
   if (!projectId) {
-    throw new Error('Set FIREBASE_PROJECT_ID (and a service account) in server/.env. See server/.env.example.');
+    throw new Error(
+      'Set FIREBASE_PROJECT_ID (and a service account) in server/.env. See server/.env.example.',
+    );
   }
   return initializeApp({ credential: applicationDefault(), projectId });
 }

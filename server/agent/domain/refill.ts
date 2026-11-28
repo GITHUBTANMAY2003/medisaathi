@@ -7,7 +7,8 @@
  */
 import type { Medicine, RefillState, RefillStatus } from '../core/agent.types';
 
-const isCount = (n: number | undefined): n is number => n !== undefined && Number.isFinite(n) && n >= 0;
+const isCount = (n: number | undefined): n is number =>
+  n !== undefined && Number.isFinite(n) && n >= 0;
 
 export function refillStateFor(medicine: Pick<Medicine, 'stock' | 'refillThreshold'>): RefillState {
   if (!isCount(medicine.stock)) {

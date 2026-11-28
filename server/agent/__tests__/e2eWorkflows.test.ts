@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely-typed JSON in a test/dev double; not app code. */
 /**
  * Phase 4 — end-to-end workflows over real HTTP (Express on an ephemeral port), with mock auth,
  * synthetic fixtures and the offline demo model. The demo model is wrapped so we can verify exactly
@@ -11,7 +12,12 @@ import { FIXTURE_IDS, buildFixtureDoseLogs } from '../adapters/mock/fixtures';
 import { MockAgentContextService } from '../adapters/mock/mockAgentContextService';
 import type { DoseLog, Medicine } from '../core/agent.types';
 import type { LlmClient, LlmRequest, LlmTurn } from '../core/geminiClient';
-import { AgentChatResponseSchema, ApproveActionResponseSchema, ErrorResponseSchema, RejectActionResponseSchema } from '../core/responseSchema';
+import {
+  AgentChatResponseSchema,
+  ApproveActionResponseSchema,
+  ErrorResponseSchema,
+  RejectActionResponseSchema,
+} from '../core/responseSchema';
 import { SAFETY_WARNINGS } from '../core/safetyGuards';
 import { DemoLlmClient } from '../core/scriptedLlmClient';
 import { NOW, post, startTestApp } from './helpers';
@@ -27,7 +33,9 @@ class RecordingLlm implements LlmClient {
   /** Function responses the model received, by tool name. */
   toolResponses(name: string): Array<Record<string, unknown>> {
     return this.requests.flatMap((r) =>
-      r.messages.flatMap((m) => (m.role === 'tool' ? m.results.filter((x) => x.name === name).map((x) => x.response) : [])),
+      r.messages.flatMap((m) =>
+        m.role === 'tool' ? m.results.filter((x) => x.name === name).map((x) => x.response) : [],
+      ),
     );
   }
 }
@@ -35,7 +43,11 @@ class RecordingLlm implements LlmClient {
 async function app(options: { contextService?: MockAgentContextService; clock?: () => Date } = {}) {
   const contextService = options.contextService ?? new MockAgentContextService();
   const llm = new RecordingLlm();
-  const started = await startTestApp({ contextService, llm, ...(options.clock ? { clock: options.clock } : {}) });
+  const started = await startTestApp({
+    contextService,
+    llm,
+    ...(options.clock ? { clock: options.clock } : {}),
+  });
   return { ...started, contextService, llm };
 }
 
@@ -57,7 +69,12 @@ describe('Workflow 1: patient reminder proposal → approval → execution', () 
     const t = await app();
     try {
       // 1–8: authenticate, request, read medicines + timings, validate, build, save pending, return.
-      const chat = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: { message: 'Please organise reminders for my medicines' } }));
+      const chat = ok(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.patient,
+          body: { message: 'Please organise reminders for my medicines' },
+        }),
+      );
       assert.ok(AgentChatResponseSchema.safeParse(chat).success);
       assert.deepEqual(chat.toolActivity.calls, [
         { tool: 'get_my_medicines', outcome: 'OK', resultCount: 4 },
@@ -76,10 +93,19 @@ describe('Workflow 1: patient reminder proposal → approval → execution', () 
         ],
       );
       assert.ok(chat.warnings.includes(SAFETY_WARNINGS.draftDisclaimer));
-      assert.deepEqual(t.contextService.getActiveRemindersForTest(FIXTURE_IDS.patientRamesh), {}, 'nothing active before approval');
+      assert.deepEqual(
+        t.contextService.getActiveRemindersForTest(FIXTURE_IDS.patientRamesh),
+        {},
+        'nothing active before approval',
+      );
 
       // 9–11: approve → executeApprovedReminderPlan → verify state.
-      const approved = ok(await post(t.baseUrl, `/actions/${pending.actionId}/approve`, { user: MOCK_IDENTITIES.patient, body: {} }));
+      const approved = ok(
+        await post(t.baseUrl, `/actions/${pending.actionId}/approve`, {
+          user: MOCK_IDENTITIES.patient,
+          body: {},
+        }),
+      );
       assert.ok(ApproveActionResponseSchema.safeParse(approved).success);
       assert.equal(approved.action.status, 'COMPLETED');
       assert.equal(approved.result.requiresPatientDeviceSync, false);
@@ -98,13 +124,28 @@ describe('Workflow 1: patient reminder proposal → approval → execution', () 
   it('rejection: status REJECTED and no reminder becomes active', async () => {
     const t = await app();
     try {
-      const chat = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: { message: 'set up reminders' } }));
+      const chat = ok(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.patient,
+          body: { message: 'set up reminders' },
+        }),
+      );
       const rejected = ok(
-        await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/reject`, { user: MOCK_IDENTITIES.patient, body: { reason: 'Not now' } }),
+        await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/reject`, {
+          user: MOCK_IDENTITIES.patient,
+          body: { reason: 'Not now' },
+        }),
       );
       assert.ok(RejectActionResponseSchema.safeParse(rejected).success);
       assert.equal(rejected.action.status, 'REJECTED');
-      err(await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/approve`, { user: MOCK_IDENTITIES.patient, body: {} }), 409, 'ACTION_ALREADY_DECIDED');
+      err(
+        await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/approve`, {
+          user: MOCK_IDENTITIES.patient,
+          body: {},
+        }),
+        409,
+        'ACTION_ALREADY_DECIDED',
+      );
       assert.deepEqual(t.contextService.getActiveRemindersForTest(FIXTURE_IDS.patientRamesh), {});
       assert.equal(t.contextService.executionCount, 0);
     } finally {
@@ -116,10 +157,29 @@ describe('Workflow 1: patient reminder proposal → approval → execution', () 
     let now = new Date(NOW);
     const t = await app({ clock: () => new Date(now) });
     try {
-      const chat = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: { message: 'set up reminders' } }));
+      const chat = ok(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.patient,
+          body: { message: 'set up reminders' },
+        }),
+      );
       now = new Date(NOW.getTime() + 10 * 60 * 1000 + 1);
-      err(await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/approve`, { user: MOCK_IDENTITIES.patient, body: {} }), 410, 'ACTION_EXPIRED');
-      err(await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/reject`, { user: MOCK_IDENTITIES.patient, body: {} }), 410, 'ACTION_EXPIRED');
+      err(
+        await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/approve`, {
+          user: MOCK_IDENTITIES.patient,
+          body: {},
+        }),
+        410,
+        'ACTION_EXPIRED',
+      );
+      err(
+        await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/reject`, {
+          user: MOCK_IDENTITIES.patient,
+          body: {},
+        }),
+        410,
+        'ACTION_EXPIRED',
+      );
       assert.equal(t.contextService.executionCount, 0);
     } finally {
       await t.close();
@@ -129,11 +189,24 @@ describe('Workflow 1: patient reminder proposal → approval → execution', () 
   it('a linked caregiver can complete the same workflow for the patient (device sync flagged)', async () => {
     const t = await app();
     try {
-      const chat = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.caregiver, body: { message: 'Set up reminders for his medicines' } }));
+      const chat = ok(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.caregiver,
+          body: { message: 'Set up reminders for his medicines' },
+        }),
+      );
       assert.equal(chat.pendingAction.patientId, FIXTURE_IDS.patientRamesh);
-      const approved = ok(await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/approve`, { user: MOCK_IDENTITIES.caregiver, body: {} }));
+      const approved = ok(
+        await post(t.baseUrl, `/actions/${chat.pendingAction.actionId}/approve`, {
+          user: MOCK_IDENTITIES.caregiver,
+          body: {},
+        }),
+      );
       assert.equal(approved.result.requiresPatientDeviceSync, true);
-      assert.deepEqual(approved.action.decidedBy, { userId: FIXTURE_IDS.caregiverPriya, role: 'caregiver' });
+      assert.deepEqual(approved.action.decidedBy, {
+        userId: FIXTURE_IDS.caregiverPriya,
+        role: 'caregiver',
+      });
     } finally {
       await t.close();
     }
@@ -148,14 +221,22 @@ describe('Workflow 2: caregiver adherence summary', () => {
   it('mixed statuses: verified numbers reach the model and the structured summary', async () => {
     const t = await app();
     try {
-      const res = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.caregiver, body: ADHERENCE_QUESTION }));
+      const res = ok(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.caregiver,
+          body: ADHERENCE_QUESTION,
+        }),
+      );
       const expected = { TAKEN: 24, PENDING: 5, MISSED: 4, SKIPPED: 2 };
       assert.deepEqual(res.summary.adherence.statusTotals, expected);
       assert.equal(res.summary.adherence.confirmedRate, 0.73);
       // 5. The model received the backend-computed totals (it did not calculate them).
       assert.deepEqual(t.llm.toolResponses('get_adherence_summary')[0]!.statusTotals, expected);
       // 6. Readable explanation.
-      assert.match(res.message, /taken 24, skipped 2, recorded missed 4, not yet confirmed 3, upcoming 2/);
+      assert.match(
+        res.message,
+        /taken 24, skipped 2, recorded missed 4, not yet confirmed 3, upcoming 2/,
+      );
       assert.ok(res.warnings.some((w: string) => w.includes('Unconfirmed does not mean missed')));
     } finally {
       await t.close();
@@ -165,9 +246,25 @@ describe('Workflow 2: caregiver adherence summary', () => {
   it('no dose logs: every past dose is unconfirmed (PENDING), none are called missed', async () => {
     const t = await app({ contextService: new MockAgentContextService({ doseLogs: () => [] }) });
     try {
-      const res = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.caregiver, body: ADHERENCE_QUESTION }));
-      assert.deepEqual(res.summary.adherence.statusTotals, { TAKEN: 0, PENDING: 35, MISSED: 0, SKIPPED: 0 });
-      assert.deepEqual(res.summary.adherence.counts, { taken: 0, skipped: 0, recordedMissed: 0, unconfirmed: 33, upcoming: 2 });
+      const res = ok(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.caregiver,
+          body: ADHERENCE_QUESTION,
+        }),
+      );
+      assert.deepEqual(res.summary.adherence.statusTotals, {
+        TAKEN: 0,
+        PENDING: 35,
+        MISSED: 0,
+        SKIPPED: 0,
+      });
+      assert.deepEqual(res.summary.adherence.counts, {
+        taken: 0,
+        skipped: 0,
+        recordedMissed: 0,
+        unconfirmed: 33,
+        upcoming: 2,
+      });
       assert.equal(res.summary.adherence.confirmedRate, 0);
     } finally {
       await t.close();
@@ -176,10 +273,18 @@ describe('Workflow 2: caregiver adherence summary', () => {
 
   it('all doses pending: still PENDING, never MISSED', async () => {
     const allPending = (now: Date, tz: string): DoseLog[] =>
-      buildFixtureDoseLogs(now, tz).map(({ takenAt: _t, ...log }) => ({ ...log, status: 'PENDING' }));
+      buildFixtureDoseLogs(now, tz).map(({ takenAt: _t, ...log }) => ({
+        ...log,
+        status: 'PENDING',
+      }));
     const t = await app({ contextService: new MockAgentContextService({ doseLogs: allPending }) });
     try {
-      const res = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.caregiver, body: ADHERENCE_QUESTION }));
+      const res = ok(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.caregiver,
+          body: ADHERENCE_QUESTION,
+        }),
+      );
       assert.equal(res.summary.adherence.statusTotals.MISSED, 0);
       assert.equal(res.summary.adherence.statusTotals.TAKEN, 0);
       assert.ok(res.summary.adherence.statusTotals.PENDING > 0);
@@ -192,7 +297,14 @@ describe('Workflow 2: caregiver adherence summary', () => {
   it('unlinked caregiver → 403 NO_LINKED_PATIENT; no data read', async () => {
     const t = await app();
     try {
-      err(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.unlinkedCaregiver, body: ADHERENCE_QUESTION }), 403, 'NO_LINKED_PATIENT');
+      err(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.unlinkedCaregiver,
+          body: ADHERENCE_QUESTION,
+        }),
+        403,
+        'NO_LINKED_PATIENT',
+      );
       assert.equal(t.llm.requests.length, 0);
     } finally {
       await t.close();
@@ -208,7 +320,11 @@ describe('Workflow 2: caregiver adherence summary', () => {
         [FIXTURE_IDS.caregiverArjun, FIXTURE_IDS.patientGopal], // never linked
       ];
       for (const [user, patientId] of cases) {
-        err(await post(t.baseUrl, '/chat', { user, body: { ...ADHERENCE_QUESTION, patientId } }), 403, 'PATIENT_NOT_LINKED');
+        err(
+          await post(t.baseUrl, '/chat', { user, body: { ...ADHERENCE_QUESTION, patientId } }),
+          403,
+          'PATIENT_NOT_LINKED',
+        );
       }
       assert.equal(t.llm.requests.length, 0);
     } finally {
@@ -225,7 +341,9 @@ describe('Workflow 3: refill alert', () => {
   it('fixture data: low and out-of-stock medicines are flagged with clear text', async () => {
     const t = await app();
     try {
-      const res = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: REFILL_QUESTION }));
+      const res = ok(
+        await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: REFILL_QUESTION }),
+      );
       assert.deepEqual(res.summary.refill.needsAttention, [
         { medicineName: 'Amlodipine', state: 'LOW', stock: 6, refillThreshold: 7 },
         { medicineName: 'Pantoprazole', state: 'OUT', stock: 0, refillThreshold: 5 },
@@ -241,7 +359,13 @@ describe('Workflow 3: refill alert', () => {
   });
 
   it('no stock / no threshold / above / below / equal: missing values are never invented', async () => {
-    const base = { userId: FIXTURE_IDS.patientRamesh, dosage: '1 tablet', frequency: 'daily', prescribedTimes: ['09:00'], active: true };
+    const base = {
+      userId: FIXTURE_IDS.patientRamesh,
+      dosage: '1 tablet',
+      frequency: 'daily',
+      prescribedTimes: ['09:00'],
+      active: true,
+    };
     const medicines: Medicine[] = [
       { ...base, id: 'r-1', name: 'NoStock', refillThreshold: 5 },
       { ...base, id: 'r-2', name: 'NoThreshold', stock: 12 },
@@ -251,8 +375,12 @@ describe('Workflow 3: refill alert', () => {
     ];
     const t = await app({ contextService: new MockAgentContextService({ medicines }) });
     try {
-      const res = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: REFILL_QUESTION }));
-      const items = t.llm.toolResponses('get_refill_status')[0]!.items as Array<Record<string, unknown>>;
+      const res = ok(
+        await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: REFILL_QUESTION }),
+      );
+      const items = t.llm.toolResponses('get_refill_status')[0]!.items as Array<
+        Record<string, unknown>
+      >;
       assert.deepEqual(items, [
         { medicineName: 'Above', stock: 30, refillThreshold: 10, state: 'OK' },
         { medicineName: 'Below', stock: 3, refillThreshold: 10, state: 'LOW' },
@@ -262,7 +390,10 @@ describe('Workflow 3: refill alert', () => {
       ]);
       assert.match(res.message, /NoStock: stock is not recorded\./);
       assert.match(res.message, /NoThreshold: 12 left; no refill level is set\./);
-      assert.ok(!('stock' in items[3]!) && !('refillThreshold' in items[4]!), 'absent values stay absent');
+      assert.ok(
+        !('stock' in items[3]!) && !('refillThreshold' in items[4]!),
+        'absent values stay absent',
+      );
     } finally {
       await t.close();
     }
@@ -271,7 +402,12 @@ describe('Workflow 3: refill alert', () => {
   it('empty medicine list: no alerts, a helpful warning, no crash', async () => {
     const t = await app();
     try {
-      const res = ok(await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patientWithoutMedicines, body: REFILL_QUESTION }));
+      const res = ok(
+        await post(t.baseUrl, '/chat', {
+          user: MOCK_IDENTITIES.patientWithoutMedicines,
+          body: REFILL_QUESTION,
+        }),
+      );
       assert.deepEqual(res.summary.refill.needsAttention, []);
       assert.ok(res.warnings.includes(SAFETY_WARNINGS.noMedicines));
       assert.match(res.message, /no active medicines/i);

@@ -21,7 +21,8 @@ const INVISIBLE_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0xfeff, 0xfeff], // BOM / zero-width no-break space
 ];
 
-const isInvisible = (codePoint: number) => INVISIBLE_RANGES.some(([lo, hi]) => codePoint >= lo && codePoint <= hi);
+const isInvisible = (codePoint: number) =>
+  INVISIBLE_RANGES.some(([lo, hi]) => codePoint >= lo && codePoint <= hi);
 
 export const TEXT_LIMITS = {
   name: 100,

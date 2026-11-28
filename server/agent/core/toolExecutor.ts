@@ -10,7 +10,13 @@
  * Problems the model can correct come back to it as `{ error }`. Data-source and authorization
  * failures abort the request. Arguments are never logged or returned to the client.
  */
-import type { AgentRequestContext, ChatSummary, AgentActionRecord, ToolActivity, ToolCallOutcome } from './agent.types';
+import type {
+  AgentRequestContext,
+  ChatSummary,
+  AgentActionRecord,
+  ToolActivity,
+  ToolCallOutcome,
+} from './agent.types';
 import { assertCanActForPatient } from './authorization';
 import { AgentError, isAgentError } from './errors';
 import type { LlmToolCall } from './geminiClient';
@@ -49,7 +55,9 @@ export const createToolRunState = (): ToolRunState => ({
 const FATAL_CODES = new Set(['PATIENT_NOT_LINKED', 'TOO_MANY_PENDING_ACTIONS', 'UNAUTHENTICATED']);
 
 /** Throws unless ctx is a complete, server-built context whose patient is in the caller's scope. */
-export function assertTrustedContext(ctx: AgentRequestContext | undefined): asserts ctx is AgentRequestContext {
+export function assertTrustedContext(
+  ctx: AgentRequestContext | undefined,
+): asserts ctx is AgentRequestContext {
   const valid =
     ctx !== undefined &&
     AuthContextSchema.safeParse(ctx.auth).success &&
@@ -65,7 +73,12 @@ export function assertTrustedContext(ctx: AgentRequestContext | undefined): asse
   assertCanActForPatient(ctx.auth, ctx.patientId);
 }
 
-function record(state: ToolRunState, tool: string, outcome: ToolCallOutcome, resultCount?: number): void {
+function record(
+  state: ToolRunState,
+  tool: string,
+  outcome: ToolCallOutcome,
+  resultCount?: number,
+): void {
   state.activity.push({ tool, outcome, ...(resultCount !== undefined ? { resultCount } : {}) });
 }
 
@@ -83,13 +96,19 @@ export async function executeToolCall(
 
   if (state.toolCalls >= budget.maxToolCalls) {
     record(state, label, 'BUDGET_EXHAUSTED');
-    return { error: 'TOOL_BUDGET_EXHAUSTED', message: 'No more tool calls are allowed. Answer with what you have.' };
+    return {
+      error: 'TOOL_BUDGET_EXHAUSTED',
+      message: 'No more tool calls are allowed. Answer with what you have.',
+    };
   }
   state.toolCalls += 1;
 
   if (!tool) {
     record(state, label, 'UNKNOWN_TOOL');
-    return { error: 'UNKNOWN_TOOL', message: 'That tool does not exist. Use only the declared tools.' };
+    return {
+      error: 'UNKNOWN_TOOL',
+      message: 'That tool does not exist. Use only the declared tools.',
+    };
   }
 
   const parsed = tool.argsSchema.safeParse(call.args ?? {});
@@ -97,13 +116,18 @@ export async function executeToolCall(
     record(state, label, 'INVALID_ARGUMENTS');
     return {
       error: 'INVALID_ARGUMENTS',
-      issues: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.') || '(args)'}: ${i.message}`),
+      issues: parsed.error.issues
+        .slice(0, 5)
+        .map((i) => `${i.path.join('.') || '(args)'}: ${i.message}`),
     };
   }
 
   if (tool.kind === 'proposal' && state.proposals.length >= budget.maxProposals) {
     record(state, label, 'PROPOSAL_LIMIT_REACHED');
-    return { error: 'PROPOSAL_LIMIT_REACHED', message: 'A draft was already created in this turn.' };
+    return {
+      error: 'PROPOSAL_LIMIT_REACHED',
+      message: 'A draft was already created in this turn.',
+    };
   }
 
   try {
@@ -127,7 +151,10 @@ export async function executeToolCall(
     if (isAgentError(error) && !FATAL_CODES.has(error.code)) {
       record(state, label, 'TOOL_ERROR');
       state.warnings.push(SAFETY_WARNINGS.dataUnavailable);
-      return { error: 'TOOL_FAILED', message: 'This information could not be read. Tell the user it is unavailable.' };
+      return {
+        error: 'TOOL_FAILED',
+        message: 'This information could not be read. Tell the user it is unavailable.',
+      };
     }
     throw error;
   }

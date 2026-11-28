@@ -42,5 +42,8 @@ export function resolvePatientId(auth: AuthContext, requestedPatientId?: string)
   if (auth.linkedPatientIds.length === 0) {
     throw new AgentError('NO_LINKED_PATIENT', 'caregiver has no approved patient link');
   }
-  throw new AgentError('PATIENT_SELECTION_REQUIRED', 'caregiver has several patients; patientId is required');
+  throw new AgentError(
+    'PATIENT_SELECTION_REQUIRED',
+    'caregiver has several patients; patientId is required',
+  );
 }

@@ -30,7 +30,10 @@ export function createFakeDataSource(now: () => Date, timeZone = 'Asia/Kolkata')
     },
     async listDoseLogs(patientId, query) {
       return buildFixtureDoseLogs(now(), timeZone)
-        .filter((l) => l.userId === patientId && l.scheduledTime >= query.from && l.scheduledTime <= query.to)
+        .filter(
+          (l) =>
+            l.userId === patientId && l.scheduledTime >= query.from && l.scheduledTime <= query.to,
+        )
         .sort((a, b) => b.scheduledTime.localeCompare(a.scheduledTime))
         .slice(0, query.limit)
         .map((l) => ({ ...(l as DoseLog), id: l.id ?? `${l.medicineId}_${l.scheduledTime}` }));

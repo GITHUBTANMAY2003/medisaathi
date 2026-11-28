@@ -1,0 +1,12 @@
+# Generated / installed
+node_modules/
+dist/
+.expo/
+android/
+ios/
+package-lock.json
+expo-env.d.ts
+assets/
+
+# Markdown docs are written by hand (and the rulebook must not be reformatted).
+**/*.md

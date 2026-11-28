@@ -37,8 +37,15 @@ export const proposeReminderPlanTool = defineTool({
   async run(args, ctx, deps) {
     const outcome = await deps.actionService.proposeReminderPlan(ctx, args.medicineIds);
     const exclusionWarnings = [
-      ...(outcome.excluded.some((e) => e.reason === 'NO_PRESCRIBED_TIMES') ? [SAFETY_WARNINGS.missingTimes] : []),
-      ...(outcome.excluded.some((e) => e.reason === 'MISSING_DOSAGE' || e.reason === 'INVALID_PRESCRIBED_TIME' || e.reason === 'RECORD_UNREADABLE')
+      ...(outcome.excluded.some((e) => e.reason === 'NO_PRESCRIBED_TIMES')
+        ? [SAFETY_WARNINGS.missingTimes]
+        : []),
+      ...(outcome.excluded.some(
+        (e) =>
+          e.reason === 'MISSING_DOSAGE' ||
+          e.reason === 'INVALID_PRESCRIBED_TIME' ||
+          e.reason === 'RECORD_UNREADABLE',
+      )
         ? [SAFETY_WARNINGS.incompleteRecord]
         : []),
     ];
@@ -55,7 +62,10 @@ export const proposeReminderPlanTool = defineTool({
         status: 'PENDING_APPROVAL',
         reusedExistingDraft: outcome.reused,
         note: 'Draft only. Nothing is active until the user approves it.',
-        items: outcome.action.proposedPayload.items.map((i) => ({ medicineName: i.medicineName, times: i.times })),
+        items: outcome.action.proposedPayload.items.map((i) => ({
+          medicineName: i.medicineName,
+          times: i.times,
+        })),
         excluded: outcome.excluded,
       },
       warnings: [...exclusionWarnings, SAFETY_WARNINGS.draftDisclaimer],

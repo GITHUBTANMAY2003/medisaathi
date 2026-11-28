@@ -10,7 +10,10 @@ import { FIXTURE_IDS } from '../../adapters/mock/fixtures';
 import { AgentError } from '../../core/errors';
 import { ctxFor } from '../helpers';
 
-export function runAgentContextServiceContract(label: string, make: () => AgentContextService): void {
+export function runAgentContextServiceContract(
+  label: string,
+  make: () => AgentContextService,
+): void {
   describe(`AgentContextService contract: ${label}`, () => {
     const patient = () => ctxFor(FIXTURE_IDS.patientRamesh);
 

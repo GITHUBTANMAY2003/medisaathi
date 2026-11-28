@@ -43,7 +43,11 @@ export interface AgentController {
 function parseOrThrow<S extends z.ZodType>(schema: S, value: unknown): z.infer<S> {
   const result = schema.safeParse(value);
   if (!result.success) {
-    throw new AgentError('VALIDATION_FAILED', 'request validation failed', toIssueDetails(result.error));
+    throw new AgentError(
+      'VALIDATION_FAILED',
+      'request validation failed',
+      toIssueDetails(result.error),
+    );
   }
   return result.data;
 }
@@ -115,7 +119,12 @@ export function createAgentController(deps: AgentControllerDeps): AgentControlle
         actionId,
         body.reason,
       );
-      res.status(200).json(validateResponse(RejectActionResponseSchema, { requestId, action: toPublicAction(action) }));
+      res.status(200).json(
+        validateResponse(RejectActionResponseSchema, {
+          requestId,
+          action: toPublicAction(action),
+        }),
+      );
     }),
   };
 }

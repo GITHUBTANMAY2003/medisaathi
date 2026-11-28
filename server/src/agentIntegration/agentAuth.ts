@@ -59,7 +59,9 @@ async function buildAuthContext(
     try {
       linkedPatientIds = await approvedPatients(profile.uid);
     } catch (error) {
-      console.error(`[agent-auth] approved links lookup failed: ${error instanceof Error ? error.name : typeof error}`);
+      console.error(
+        `[agent-auth] approved links lookup failed: ${error instanceof Error ? error.name : typeof error}`,
+      );
       throw new AgentError('DATA_SOURCE_UNAVAILABLE', 'could not load caregiver links');
     }
   }
@@ -78,10 +80,14 @@ function forwardAuthError(err: unknown, res: Response, next: NextFunction): void
     }
     // e.g. 403 "Finish registration first: POST /auth/register." Keep the backend's code and message.
     const requestId = typeof res.locals.requestId === 'string' ? res.locals.requestId : undefined;
-    res.status(err.status).json({ error: { code: err.code, message: err.message, ...(requestId ? { requestId } : {}) } });
+    res.status(err.status).json({
+      error: { code: err.code, message: err.message, ...(requestId ? { requestId } : {}) },
+    });
     return;
   }
   // Firestore unreachable while loading the profile, etc.
-  console.error(`[agent-auth] profile lookup failed: ${err instanceof Error ? err.name : typeof err}`);
+  console.error(
+    `[agent-auth] profile lookup failed: ${err instanceof Error ? err.name : typeof err}`,
+  );
   next(new AgentError('DATA_SOURCE_UNAVAILABLE', 'could not load the caller profile'));
 }

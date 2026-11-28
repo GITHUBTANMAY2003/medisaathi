@@ -46,7 +46,10 @@ const isAlreadyExists = (err: unknown): boolean => {
 // Users
 // ---------------------------------------------------------------------------
 
-export async function createUserProfile(uid: string, input: RegisterRequest): Promise<WithId<UserProfile>> {
+export async function createUserProfile(
+  uid: string,
+  input: RegisterRequest,
+): Promise<WithId<UserProfile>> {
   const data: UserProfile = {
     name: input.name,
     role: input.role,
@@ -55,7 +58,8 @@ export async function createUserProfile(uid: string, input: RegisterRequest): Pr
   try {
     await users().doc(uid).create(data);
   } catch (err) {
-    if (isAlreadyExists(err)) throw conflict('This account already has a profile.', 'PROFILE_EXISTS');
+    if (isAlreadyExists(err))
+      throw conflict('This account already has a profile.', 'PROFILE_EXISTS');
     throw err;
   }
   return { id: uid, ...data };
@@ -80,7 +84,10 @@ export async function updateUserProfile(
 // Medicines
 // ---------------------------------------------------------------------------
 
-export async function createMedicine(patientId: string, input: MedicineInput): Promise<WithId<Medicine>> {
+export async function createMedicine(
+  patientId: string,
+  input: MedicineInput,
+): Promise<WithId<Medicine>> {
   const data: Medicine = { userId: patientId, ...input };
   const ref = medicines().doc();
   await ref.set(data);
@@ -177,7 +184,10 @@ export interface DoseLogQuery {
 }
 
 /** Newest first. Needs the composite index in firestore.indexes.json when deployed. */
-export async function listDoseLogs(patientId: string, query: DoseLogQuery = {}): Promise<WithId<DoseLog>[]> {
+export async function listDoseLogs(
+  patientId: string,
+  query: DoseLogQuery = {},
+): Promise<WithId<DoseLog>[]> {
   let q: Query = doseLogs().where('userId', '==', patientId);
   if (query.from) q = q.where('scheduledTime', '>=', query.from);
   if (query.to) q = q.where('scheduledTime', '<=', query.to);
@@ -233,7 +243,12 @@ export async function redeemInvitation(caregiverId: string, code: string): Promi
     const inviteRef = invites().doc(code);
     const inviteSnap = await tx.get(inviteRef);
     const invite = inviteSnap.data() as CaregiverInvite | undefined;
-    if (!inviteSnap.exists || !invite || invite.usedAt || Date.parse(invite.expiresAt) <= Date.now()) {
+    if (
+      !inviteSnap.exists ||
+      !invite ||
+      invite.usedAt ||
+      Date.parse(invite.expiresAt) <= Date.now()
+    ) {
       throw invalid();
     }
 
@@ -276,7 +291,10 @@ export async function listLinksForUser(uid: string, role: UserRole): Promise<Lin
   return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function approveLink(patientId: string, linkId: string): Promise<WithId<CaregiverLink>> {
+export async function approveLink(
+  patientId: string,
+  linkId: string,
+): Promise<WithId<CaregiverLink>> {
   const linkRef = links().doc(linkId);
   return firestore().runTransaction(async (tx) => {
     const linkSnap = await tx.get(linkRef);
@@ -292,7 +310,8 @@ export async function approveLink(patientId: string, linkId: string): Promise<Wi
 
     tx.update(linkRef, { status: 'APPROVED' });
     // Convenience pointer for the UI only. Authorization always checks the link document.
-    if (caregiver && !caregiver.linkedPatientId) tx.update(caregiverRef, { linkedPatientId: patientId });
+    if (caregiver && !caregiver.linkedPatientId)
+      tx.update(caregiverRef, { linkedPatientId: patientId });
     return { id: linkRef.id, ...link, status: 'APPROVED' };
   });
 }
@@ -303,7 +322,11 @@ export async function revokeLink(actorUid: string, linkId: string): Promise<With
   return firestore().runTransaction(async (tx) => {
     const linkSnap = await tx.get(linkRef);
     const link = linkSnap.data() as CaregiverLink | undefined;
-    if (!linkSnap.exists || !link || (link.patientId !== actorUid && link.caregiverId !== actorUid)) {
+    if (
+      !linkSnap.exists ||
+      !link ||
+      (link.patientId !== actorUid && link.caregiverId !== actorUid)
+    ) {
       throw notFound('Link not found.', 'LINK_NOT_FOUND');
     }
     if (link.status === 'REVOKED') throw conflict('This link was already ended.', 'LINK_REVOKED');
@@ -339,7 +362,8 @@ export async function listApprovedPatientIds(caregiverId: string): Promise<strin
 const carePlans = () => firestore().collection(COLLECTIONS.carePlans);
 
 /** Firestore document ids may not contain "/". The agent's idempotency keys never do, but be safe. */
-export const carePlanIdFor = (idempotencyKey: string): string => idempotencyKey.replaceAll('/', '_');
+export const carePlanIdFor = (idempotencyKey: string): string =>
+  idempotencyKey.replaceAll('/', '_');
 
 export async function getCarePlan(planId: string): Promise<WithId<CarePlan> | null> {
   const snap = await carePlans().doc(planId).get();
@@ -376,7 +400,10 @@ export interface Caller {
  * Throws 403 unless `caller` may read `patientId`'s data: the patient themself, or a caregiver
  * with an APPROVED link. The patientId must never be trusted just because the client sent it.
  */
-export async function authorizePatientAccess(caller: Caller, patientId: string): Promise<'self' | 'caregiver'> {
+export async function authorizePatientAccess(
+  caller: Caller,
+  patientId: string,
+): Promise<'self' | 'caregiver'> {
   if (caller.role === 'patient') {
     if (caller.uid === patientId) return 'self';
     throw forbidden('You can only see your own records.');

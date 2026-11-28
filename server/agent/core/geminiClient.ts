@@ -8,7 +8,13 @@
  *   missing key/model → LLM_NOT_CONFIGURED (503)   timeout/abort → LLM_TIMEOUT (504)
  *   429 / 5xx         → LLM_UNAVAILABLE (503)      anything else → LLM_FAILED (502)
  */
-import { ApiError, FunctionCallingConfigMode, GoogleGenAI, type Content, type Part } from '@google/genai';
+import {
+  ApiError,
+  FunctionCallingConfigMode,
+  GoogleGenAI,
+  type Content,
+  type Part,
+} from '@google/genai';
 
 import type { AgentEnv } from '../config/env';
 import { isGeminiConfigured } from '../config/env';
@@ -82,7 +88,13 @@ export interface GeminiLlmClientOptions {
   models?: GeminiModelsApi;
 }
 
-const BLOCKED_FINISH_REASONS = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION']);
+const BLOCKED_FINISH_REASONS = new Set([
+  'SAFETY',
+  'PROHIBITED_CONTENT',
+  'BLOCKLIST',
+  'SPII',
+  'RECITATION',
+]);
 const MALFORMED_FINISH_REASONS = new Set(['MALFORMED_FUNCTION_CALL', 'UNEXPECTED_TOOL_CALL']);
 
 export function toGeminiContents(messages: LlmMessage[]): Content[] {
@@ -100,7 +112,11 @@ export function toGeminiContents(messages: LlmMessage[]): Content[] {
         }
         for (const call of message.toolCalls) {
           parts.push({
-            functionCall: { ...(call.id ? { id: call.id } : {}), name: call.name, args: call.args as Record<string, unknown> },
+            functionCall: {
+              ...(call.id ? { id: call.id } : {}),
+              name: call.name,
+              args: call.args as Record<string, unknown>,
+            },
           });
         }
         return { role: 'model', parts };
@@ -164,7 +180,10 @@ export class GeminiLlmClient implements LlmClient {
     }
 
     const candidate = response.candidates?.[0];
-    if (response.promptFeedback?.blockReason || (candidate?.finishReason && BLOCKED_FINISH_REASONS.has(candidate.finishReason))) {
+    if (
+      response.promptFeedback?.blockReason ||
+      (candidate?.finishReason && BLOCKED_FINISH_REASONS.has(candidate.finishReason))
+    ) {
       return { text: '', toolCalls: [], blocked: true };
     }
 
@@ -226,5 +245,9 @@ export function createGeminiLlmClient(env: AgentEnv): LlmClient {
   if (!isGeminiConfigured(env)) {
     return new UnconfiguredLlmClient();
   }
-  return new GeminiLlmClient({ apiKey: env.GEMINI_API_KEY!, model: env.GEMINI_MODEL!, timeoutMs: env.GEMINI_TIMEOUT_MS });
+  return new GeminiLlmClient({
+    apiKey: env.GEMINI_API_KEY!,
+    model: env.GEMINI_MODEL!,
+    timeoutMs: env.GEMINI_TIMEOUT_MS,
+  });
 }

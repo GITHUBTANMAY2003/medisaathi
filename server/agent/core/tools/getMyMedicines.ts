@@ -26,7 +26,9 @@ export const getMyMedicinesTool = defineTool({
           dosage: forModel(m.dosage, TEXT_LIMITS.dosage),
           frequency: forModel(m.frequency, TEXT_LIMITS.frequency),
           prescribedTimes: m.prescribedTimes.slice(0, 12).map((t) => forModel(t, 8)),
-          ...(m.instructions ? { instructions: forModel(m.instructions, TEXT_LIMITS.instructions) } : {}),
+          ...(m.instructions
+            ? { instructions: forModel(m.instructions, TEXT_LIMITS.instructions) }
+            : {}),
           ...(m.stock !== undefined ? { stock: m.stock } : {}),
           ...(m.refillThreshold !== undefined ? { refillThreshold: m.refillThreshold } : {}),
         })),

@@ -94,7 +94,8 @@ export interface CarePlan {
 // One link per (patient, caregiver) pair, and one dose log per (medicine, scheduled time).
 // Firestore security rules depend on the link id format.
 
-export const linkIdFor = (patientId: string, caregiverId: string): string => `${patientId}_${caregiverId}`;
+export const linkIdFor = (patientId: string, caregiverId: string): string =>
+  `${patientId}_${caregiverId}`;
 
 export const doseLogIdFor = (medicineId: string, scheduledTimeIso: string): string =>
   `${medicineId}_${scheduledTimeIso}`;

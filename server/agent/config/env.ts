@@ -16,7 +16,10 @@ const optionalText = z.preprocess(
 );
 
 const withDefault = <T extends z.ZodTypeAny>(schema: T, fallback: z.input<T>) =>
-  z.preprocess((v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? fallback : v), schema);
+  z.preprocess(
+    (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? fallback : v),
+    schema,
+  );
 
 const EnvSchema = z.object({
   /** No default on purpose: unset is NOT treated as development (mock auth then refuses to run). */
@@ -42,7 +45,9 @@ const EnvSchema = z.object({
 
 export type AgentEnv = z.infer<typeof EnvSchema>;
 
-export function loadAgentEnv(source: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env): AgentEnv {
+export function loadAgentEnv(
+  source: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+): AgentEnv {
   const result = EnvSchema.safeParse(source);
   if (!result.success) {
     const problems = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');

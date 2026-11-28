@@ -1,7 +1,14 @@
 import { beforeAll, beforeEach, describe, expect, it, afterAll } from 'vitest';
 
 import { resetRateLimits } from '../src/middleware/rateLimit';
-import { clearFirestore, makeApi, resetTokenVerifier, sampleMedicine, tokenFor, useFakeTokens } from './helpers';
+import {
+  clearFirestore,
+  makeApi,
+  resetTokenVerifier,
+  sampleMedicine,
+  tokenFor,
+  useFakeTokens,
+} from './helpers';
 
 const { api } = makeApi();
 
@@ -35,10 +42,15 @@ async function addMedicine(uid = PATIENT, overrides: Record<string, unknown> = {
 async function linkCaregiver(patient = PATIENT, caregiver = CAREGIVER): Promise<string> {
   const invite = await api.post('/caregiver/invitations').set(tokenFor(patient));
   expect(invite.status).toBe(201);
-  const redeem = await api.post('/caregiver/redeem').set(tokenFor(caregiver)).send({ code: invite.body.code });
+  const redeem = await api
+    .post('/caregiver/redeem')
+    .set(tokenFor(caregiver))
+    .send({ code: invite.body.code });
   expect(redeem.status).toBe(201);
   expect(redeem.body.status).toBe('PENDING');
-  const approve = await api.post(`/caregiver/links/${redeem.body.id}/approve`).set(tokenFor(patient));
+  const approve = await api
+    .post(`/caregiver/links/${redeem.body.id}/approve`)
+    .set(tokenFor(patient));
   expect(approve.status).toBe(200);
   expect(approve.body.status).toBe('APPROVED');
   return redeem.body.id as string;
@@ -81,7 +93,10 @@ describe('authentication and registration', () => {
   });
 
   it('rejects an unknown role', async () => {
-    const res = await api.post('/auth/register').set(tokenFor(PATIENT)).send({ name: 'X', role: 'admin' });
+    const res = await api
+      .post('/auth/register')
+      .set(tokenFor(PATIENT))
+      .send({ name: 'X', role: 'admin' });
     expect(res.status).toBe(422);
   });
 
@@ -94,7 +109,10 @@ describe('authentication and registration', () => {
 
   it('lets users change name and language but never role', async () => {
     await register(PATIENT, 'patient', 'Asha');
-    const ok = await api.patch('/auth/me').set(tokenFor(PATIENT)).send({ name: 'Asha K', language: 'hi' });
+    const ok = await api
+      .patch('/auth/me')
+      .set(tokenFor(PATIENT))
+      .send({ name: 'Asha K', language: 'hi' });
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ name: 'Asha K', language: 'hi', role: 'patient' });
 
@@ -119,11 +137,16 @@ describe('medicines', () => {
     const list = await api.get('/medicines').set(tokenFor(PATIENT));
     expect(list.body.items).toHaveLength(1);
 
-    const patched = await api.patch(`/medicines/${created.body.id}`).set(tokenFor(PATIENT)).send({ stock: 4 });
+    const patched = await api
+      .patch(`/medicines/${created.body.id}`)
+      .set(tokenFor(PATIENT))
+      .send({ stock: 4 });
     expect(patched.status).toBe(200);
     expect(patched.body.stock).toBe(4);
 
-    expect((await api.delete(`/medicines/${created.body.id}`).set(tokenFor(PATIENT))).status).toBe(204);
+    expect((await api.delete(`/medicines/${created.body.id}`).set(tokenFor(PATIENT))).status).toBe(
+      204,
+    );
     expect((await api.get('/medicines').set(tokenFor(PATIENT))).body.items).toEqual([]);
   });
 
@@ -147,15 +170,24 @@ describe('medicines', () => {
 
   it("hides another patient's medicines: update and delete look like 404", async () => {
     const mine = await addMedicine(PATIENT);
-    expect((await api.patch(`/medicines/${mine.id}`).set(tokenFor(OTHER_PATIENT)).send({ stock: 0 })).status).toBe(404);
-    expect((await api.delete(`/medicines/${mine.id}`).set(tokenFor(OTHER_PATIENT))).status).toBe(404);
+    expect(
+      (await api.patch(`/medicines/${mine.id}`).set(tokenFor(OTHER_PATIENT)).send({ stock: 0 }))
+        .status,
+    ).toBe(404);
+    expect((await api.delete(`/medicines/${mine.id}`).set(tokenFor(OTHER_PATIENT))).status).toBe(
+      404,
+    );
     expect((await api.get('/medicines').set(tokenFor(OTHER_PATIENT))).body.items).toEqual([]);
   });
 
   it('keeps caregivers out of the patient-only endpoints (no prescription changes)', async () => {
     const mine = await addMedicine(PATIENT);
-    expect((await api.post('/medicines').set(tokenFor(CAREGIVER)).send(sampleMedicine)).status).toBe(403);
-    expect((await api.patch(`/medicines/${mine.id}`).set(tokenFor(CAREGIVER)).send({ stock: 0 })).status).toBe(403);
+    expect(
+      (await api.post('/medicines').set(tokenFor(CAREGIVER)).send(sampleMedicine)).status,
+    ).toBe(403);
+    expect(
+      (await api.patch(`/medicines/${mine.id}`).set(tokenFor(CAREGIVER)).send({ stock: 0 })).status,
+    ).toBe(403);
     expect((await api.delete(`/medicines/${mine.id}`).set(tokenFor(CAREGIVER))).status).toBe(403);
   });
 });
@@ -193,7 +225,10 @@ describe('dose logging', () => {
   });
 
   it('restores stock when a TAKEN dose is changed to SKIPPED', async () => {
-    await api.post('/dose-logs').set(tokenFor(PATIENT)).send({ medicineId, scheduledTime: SCHEDULED, status: 'TAKEN' });
+    await api
+      .post('/dose-logs')
+      .set(tokenFor(PATIENT))
+      .send({ medicineId, scheduledTime: SCHEDULED, status: 'TAKEN' });
     const res = await api
       .post('/dose-logs')
       .set(tokenFor(PATIENT))
@@ -234,14 +269,18 @@ describe('dose logging', () => {
 
   it('rejects bad input: time without a time zone, takenAt on a skipped dose, unknown status', async () => {
     const post = (body: object) => api.post('/dose-logs').set(tokenFor(PATIENT)).send(body);
-    expect((await post({ medicineId, scheduledTime: '2026-11-28T08:00:00', status: 'TAKEN' })).status).toBe(422);
     expect(
-      (await post({ medicineId, scheduledTime: SCHEDULED, status: 'SKIPPED', takenAt: SCHEDULED })).status,
+      (await post({ medicineId, scheduledTime: '2026-11-28T08:00:00', status: 'TAKEN' })).status,
+    ).toBe(422);
+    expect(
+      (await post({ medicineId, scheduledTime: SCHEDULED, status: 'SKIPPED', takenAt: SCHEDULED }))
+        .status,
     ).toBe(422);
     expect((await post({ medicineId, scheduledTime: SCHEDULED, status: 'DONE' })).status).toBe(422);
-    expect((await post({ medicineId, scheduledTime: SCHEDULED, status: 'TAKEN', userId: OTHER_PATIENT })).status).toBe(
-      422,
-    );
+    expect(
+      (await post({ medicineId, scheduledTime: SCHEDULED, status: 'TAKEN', userId: OTHER_PATIENT }))
+        .status,
+    ).toBe(422);
   });
 
   it('lists logs newest first and filters by time range', async () => {
@@ -252,11 +291,9 @@ describe('dose logging', () => {
         .send({ medicineId, scheduledTime: `2026-11-${day}T08:00:00Z`, status: 'TAKEN' });
     }
     const all = await api.get('/dose-logs').set(tokenFor(PATIENT));
-    expect(all.body.items.map((l: { scheduledTime: string }) => l.scheduledTime.slice(0, 10))).toEqual([
-      '2026-11-28',
-      '2026-11-27',
-      '2026-11-26',
-    ]);
+    expect(
+      all.body.items.map((l: { scheduledTime: string }) => l.scheduledTime.slice(0, 10)),
+    ).toEqual(['2026-11-28', '2026-11-27', '2026-11-26']);
 
     const ranged = await api
       .get('/dose-logs')
@@ -276,27 +313,44 @@ describe('caregiver linking', () => {
 
   it('runs the whole flow: invite, redeem, approve, then the caregiver can read', async () => {
     const medicineId = (await addMedicine(PATIENT)).id;
-    await api.post('/dose-logs').set(tokenFor(PATIENT)).send({ medicineId, scheduledTime: SCHEDULED, status: 'TAKEN' });
+    await api
+      .post('/dose-logs')
+      .set(tokenFor(PATIENT))
+      .send({ medicineId, scheduledTime: SCHEDULED, status: 'TAKEN' });
 
     // Before linking the caregiver sees nothing.
-    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(403);
+    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(
+      403,
+    );
 
     const invite = await api.post('/caregiver/invitations').set(tokenFor(PATIENT));
     expect(invite.body.code).toMatch(/^\d{6}$/);
 
-    const redeem = await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: invite.body.code });
+    const redeem = await api
+      .post('/caregiver/redeem')
+      .set(tokenFor(CAREGIVER))
+      .send({ code: invite.body.code });
     expect(redeem.status).toBe(201);
-    expect(redeem.body).toMatchObject({ status: 'PENDING', patientId: PATIENT, caregiverId: CAREGIVER, patientName: 'Asha' });
+    expect(redeem.body).toMatchObject({
+      status: 'PENDING',
+      patientId: PATIENT,
+      caregiverId: CAREGIVER,
+      patientName: 'Asha',
+    });
 
     // Pending is NOT enough: the patient has not approved yet.
-    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(403);
+    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(
+      403,
+    );
     expect((await api.get('/caregiver/patients').set(tokenFor(CAREGIVER))).body.items).toEqual([]);
 
     // The patient sees the waiting request with the caregiver's name.
     const pending = await api.get('/caregiver/links').set(tokenFor(PATIENT));
     expect(pending.body.items[0]).toMatchObject({ status: 'PENDING', counterpartName: 'Ravi' });
 
-    const approved = await api.post(`/caregiver/links/${redeem.body.id}/approve`).set(tokenFor(PATIENT));
+    const approved = await api
+      .post(`/caregiver/links/${redeem.body.id}/approve`)
+      .set(tokenFor(PATIENT));
     expect(approved.body.status).toBe('APPROVED');
 
     const meds = await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER));
@@ -304,36 +358,64 @@ describe('caregiver linking', () => {
     expect(meds.body.items[0].name).toBe('Metformin');
     const logs = await api.get(`/patients/${PATIENT}/dose-logs`).set(tokenFor(CAREGIVER));
     expect(logs.body.items).toHaveLength(1);
-    expect((await api.get('/caregiver/patients').set(tokenFor(CAREGIVER))).body.items[0].counterpartName).toBe('Asha');
+    expect(
+      (await api.get('/caregiver/patients').set(tokenFor(CAREGIVER))).body.items[0].counterpartName,
+    ).toBe('Asha');
 
     // Still read-only for the caregiver.
-    expect((await api.post('/medicines').set(tokenFor(CAREGIVER)).send(sampleMedicine)).status).toBe(403);
     expect(
-      (await api.post('/dose-logs').set(tokenFor(CAREGIVER)).send({ medicineId, scheduledTime: SCHEDULED, status: 'TAKEN' }))
-        .status,
+      (await api.post('/medicines').set(tokenFor(CAREGIVER)).send(sampleMedicine)).status,
+    ).toBe(403);
+    expect(
+      (
+        await api
+          .post('/dose-logs')
+          .set(tokenFor(CAREGIVER))
+          .send({ medicineId, scheduledTime: SCHEDULED, status: 'TAKEN' })
+      ).status,
     ).toBe(403);
   });
 
   it('only shows an unrelated caregiver nothing', async () => {
     await linkCaregiver();
-    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(STRANGER))).status).toBe(403);
-    expect((await api.get(`/patients/${PATIENT}/dose-logs`).set(tokenFor(STRANGER))).status).toBe(403);
+    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(STRANGER))).status).toBe(
+      403,
+    );
+    expect((await api.get(`/patients/${PATIENT}/dose-logs`).set(tokenFor(STRANGER))).status).toBe(
+      403,
+    );
   });
 
   it("a linked caregiver cannot read a different patient's data", async () => {
     await linkCaregiver();
-    expect((await api.get(`/patients/${OTHER_PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(403);
+    expect(
+      (await api.get(`/patients/${OTHER_PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status,
+    ).toBe(403);
   });
 
   it('a patient cannot read another patient through the patient route', async () => {
-    expect((await api.get(`/patients/${OTHER_PATIENT}/medicines`).set(tokenFor(PATIENT))).status).toBe(403);
-    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(PATIENT))).status).toBe(200);
+    expect(
+      (await api.get(`/patients/${OTHER_PATIENT}/medicines`).set(tokenFor(PATIENT))).status,
+    ).toBe(403);
+    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(PATIENT))).status).toBe(
+      200,
+    );
   });
 
   it('codes are single use', async () => {
     const invite = await api.post('/caregiver/invitations').set(tokenFor(PATIENT));
-    expect((await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: invite.body.code })).status).toBe(201);
-    const second = await api.post('/caregiver/redeem').set(tokenFor(STRANGER)).send({ code: invite.body.code });
+    expect(
+      (
+        await api
+          .post('/caregiver/redeem')
+          .set(tokenFor(CAREGIVER))
+          .send({ code: invite.body.code })
+      ).status,
+    ).toBe(201);
+    const second = await api
+      .post('/caregiver/redeem')
+      .set(tokenFor(STRANGER))
+      .send({ code: invite.body.code });
     expect(second.status).toBe(404);
     expect(second.body.error.code).toBe('INVITE_INVALID');
   });
@@ -341,14 +423,22 @@ describe('caregiver linking', () => {
   it('a new code replaces the previous one', async () => {
     const first = await api.post('/caregiver/invitations').set(tokenFor(PATIENT));
     await api.post('/caregiver/invitations').set(tokenFor(PATIENT));
-    const res = await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: first.body.code });
+    const res = await api
+      .post('/caregiver/redeem')
+      .set(tokenFor(CAREGIVER))
+      .send({ code: first.body.code });
     // Either the old code is gone, or (1 in a million) the new code happened to be identical.
     expect([404, 201]).toContain(res.status);
   });
 
   it('rejects wrong and malformed codes', async () => {
-    expect((await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: '000000' })).status).toBe(404);
-    expect((await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: 'abc' })).status).toBe(422);
+    expect(
+      (await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: '000000' }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: 'abc' })).status,
+    ).toBe(422);
   });
 
   it('rejects an expired code', async () => {
@@ -358,7 +448,10 @@ describe('caregiver linking', () => {
       .collection('caregiverInvites')
       .doc(invite.body.code)
       .update({ expiresAt: new Date(Date.now() - 1000).toISOString() });
-    const res = await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: invite.body.code });
+    const res = await api
+      .post('/caregiver/redeem')
+      .set(tokenFor(CAREGIVER))
+      .send({ code: invite.body.code });
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('INVITE_INVALID');
   });
@@ -366,17 +459,33 @@ describe('caregiver linking', () => {
   it('only patients can invite, only caregivers can redeem', async () => {
     expect((await api.post('/caregiver/invitations').set(tokenFor(CAREGIVER))).status).toBe(403);
     const invite = await api.post('/caregiver/invitations').set(tokenFor(PATIENT));
-    expect((await api.post('/caregiver/redeem').set(tokenFor(OTHER_PATIENT)).send({ code: invite.body.code })).status).toBe(403);
+    expect(
+      (
+        await api
+          .post('/caregiver/redeem')
+          .set(tokenFor(OTHER_PATIENT))
+          .send({ code: invite.body.code })
+      ).status,
+    ).toBe(403);
   });
 
   it('only the right patient can approve; a caregiver cannot approve themselves', async () => {
     const invite = await api.post('/caregiver/invitations').set(tokenFor(PATIENT));
-    const redeem = await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: invite.body.code });
+    const redeem = await api
+      .post('/caregiver/redeem')
+      .set(tokenFor(CAREGIVER))
+      .send({ code: invite.body.code });
     const linkId = redeem.body.id;
 
-    expect((await api.post(`/caregiver/links/${linkId}/approve`).set(tokenFor(CAREGIVER))).status).toBe(403);
-    expect((await api.post(`/caregiver/links/${linkId}/approve`).set(tokenFor(OTHER_PATIENT))).status).toBe(404);
-    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(403);
+    expect(
+      (await api.post(`/caregiver/links/${linkId}/approve`).set(tokenFor(CAREGIVER))).status,
+    ).toBe(403);
+    expect(
+      (await api.post(`/caregiver/links/${linkId}/approve`).set(tokenFor(OTHER_PATIENT))).status,
+    ).toBe(404);
+    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(
+      403,
+    );
   });
 
   it('cannot approve twice, and refuses a second link to the same patient', async () => {
@@ -385,27 +494,39 @@ describe('caregiver linking', () => {
     expect(again.status).toBe(409);
 
     const invite = await api.post('/caregiver/invitations').set(tokenFor(PATIENT));
-    const redeem = await api.post('/caregiver/redeem').set(tokenFor(CAREGIVER)).send({ code: invite.body.code });
+    const redeem = await api
+      .post('/caregiver/redeem')
+      .set(tokenFor(CAREGIVER))
+      .send({ code: invite.body.code });
     expect(redeem.status).toBe(409);
     expect(redeem.body.error.code).toBe('ALREADY_LINKED');
   });
 
   it('revoking removes the caregiver access immediately (either side can revoke)', async () => {
     const linkId = await linkCaregiver();
-    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(200);
+    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(
+      200,
+    );
 
-    expect((await api.post(`/caregiver/links/${linkId}/revoke`).set(tokenFor(STRANGER))).status).toBe(404);
+    expect(
+      (await api.post(`/caregiver/links/${linkId}/revoke`).set(tokenFor(STRANGER))).status,
+    ).toBe(404);
     const revoked = await api.post(`/caregiver/links/${linkId}/revoke`).set(tokenFor(PATIENT));
     expect(revoked.body.status).toBe('REVOKED');
 
-    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(403);
+    expect((await api.get(`/patients/${PATIENT}/medicines`).set(tokenFor(CAREGIVER))).status).toBe(
+      403,
+    );
     expect((await api.get('/caregiver/links').set(tokenFor(PATIENT))).body.items).toEqual([]);
   });
 
   it('limits how often a caregiver can guess codes', async () => {
     const statuses: number[] = [];
     for (let i = 0; i < 7; i++) {
-      statuses.push((await api.post('/caregiver/redeem').set(tokenFor(STRANGER)).send({ code: '123456' })).status);
+      statuses.push(
+        (await api.post('/caregiver/redeem').set(tokenFor(STRANGER)).send({ code: '123456' }))
+          .status,
+      );
     }
     expect(statuses.slice(0, 5).every((s) => s === 404)).toBe(true);
     expect(statuses.slice(5)).toEqual([429, 429]);
@@ -418,7 +539,10 @@ describe('AI agent (Member 5) and misc', () => {
     expect((await api.post('/agent/chat')).status).toBe(401);
 
     // Signed in but not registered: the backend's own "finish registration" answer.
-    const unregistered = await api.post('/api/agent/chat').set(tokenFor(PATIENT)).send({ message: 'hi' });
+    const unregistered = await api
+      .post('/api/agent/chat')
+      .set(tokenFor(PATIENT))
+      .send({ message: 'hi' });
     expect(unregistered.status).toBe(403);
     expect(unregistered.body.error.code).toBe('FORBIDDEN');
 
@@ -432,10 +556,16 @@ describe('AI agent (Member 5) and misc', () => {
   it('agent reads real Firestore data through the adapter (patient with one medicine)', async () => {
     await register(PATIENT, 'patient');
     await addMedicine(PATIENT);
-    const { FirestoreAgentContextService } = await import('../src/agentIntegration/firestoreAgentContextService');
+    const { FirestoreAgentContextService } =
+      await import('../src/agentIntegration/firestoreAgentContextService');
     const service = new FirestoreAgentContextService();
     const ctx = {
-      auth: { userId: PATIENT, role: 'patient' as const, linkedPatientIds: [], authSource: 'firebase' as const },
+      auth: {
+        userId: PATIENT,
+        role: 'patient' as const,
+        linkedPatientIds: [],
+        authSource: 'firebase' as const,
+      },
       patientId: PATIENT,
       timeZone: 'Asia/Kolkata',
       now: new Date(),
@@ -443,7 +573,12 @@ describe('AI agent (Member 5) and misc', () => {
     };
     const meds = await service.getMyMedicines(ctx);
     expect(meds).toHaveLength(1);
-    expect(meds[0]).toMatchObject({ name: 'Metformin', prescribedTimes: ['08:00', '20:00'], stock: 10, active: true });
+    expect(meds[0]).toMatchObject({
+      name: 'Metformin',
+      prescribedTimes: ['08:00', '20:00'],
+      stock: 10,
+      active: true,
+    });
     const refill = await service.getRefillStatus(ctx);
     expect(refill[0]?.state).toBe('THRESHOLD_NOT_SET');
   });
@@ -453,14 +588,21 @@ describe('AI agent (Member 5) and misc', () => {
     await register(CAREGIVER, 'caregiver');
     const med = await addMedicine(PATIENT);
     await linkCaregiver(PATIENT, CAREGIVER);
-    const { listApprovedPatientIds, getCarePlan } = await import('../src/services/firestoreService');
+    const { listApprovedPatientIds, getCarePlan } =
+      await import('../src/services/firestoreService');
     expect(await listApprovedPatientIds(CAREGIVER)).toEqual([PATIENT]);
     expect(await listApprovedPatientIds(STRANGER)).toEqual([]);
 
-    const { FirestoreAgentContextService } = await import('../src/agentIntegration/firestoreAgentContextService');
+    const { FirestoreAgentContextService } =
+      await import('../src/agentIntegration/firestoreAgentContextService');
     const service = new FirestoreAgentContextService();
     const ctx = {
-      auth: { userId: CAREGIVER, role: 'caregiver' as const, linkedPatientIds: [PATIENT], authSource: 'firebase' as const },
+      auth: {
+        userId: CAREGIVER,
+        role: 'caregiver' as const,
+        linkedPatientIds: [PATIENT],
+        authSource: 'firebase' as const,
+      },
       patientId: PATIENT,
       timeZone: 'Asia/Kolkata',
       now: new Date(),
@@ -481,7 +623,11 @@ describe('AI agent (Member 5) and misc', () => {
     expect(second.alreadyExecuted).toBe(true);
     expect(first.requiresPatientDeviceSync).toBe(true);
     const stored = await getCarePlan(first.planId);
-    expect(stored).toMatchObject({ userId: PATIENT, source: 'AI_AGENT_APPROVED', approvedByUserId: CAREGIVER });
+    expect(stored).toMatchObject({
+      userId: PATIENT,
+      source: 'AI_AGENT_APPROVED',
+      approvedByUserId: CAREGIVER,
+    });
   });
 
   it('has a health check and a JSON 404', async () => {

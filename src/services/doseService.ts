@@ -28,7 +28,10 @@ export async function logDose(dose: Omit<DoseLog, 'id'>): Promise<DoseLog> {
  * Owner: Member 4. Lists a patient's dose logs, optionally within a time range.
  * @returns logs sorted by scheduledTime, oldest first; an empty array if none.
  */
-export async function getDoseHistory(userId: string, range: DoseHistoryRange = {}): Promise<DoseLog[]> {
+export async function getDoseHistory(
+  userId: string,
+  range: DoseHistoryRange = {},
+): Promise<DoseLog[]> {
   await mockDelay();
   const from = range.from ? new Date(range.from).getTime() : -Infinity;
   const to = range.to ? new Date(range.to).getTime() : Infinity;

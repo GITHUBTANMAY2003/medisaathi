@@ -6,7 +6,8 @@
  */
 
 export const SAFETY_WARNINGS = {
-  draftDisclaimer: 'This is a draft, not a prescription. Please confirm this with your doctor or pharmacist before approving.',
+  draftDisclaimer:
+    'This is a draft, not a prescription. Please confirm this with your doctor or pharmacist before approving.',
   missingTimes:
     'A medicine has no saved dose times, so no reminder was drafted for it. Please confirm the timing with your doctor or pharmacist.',
   incompleteRecord:
@@ -15,15 +16,20 @@ export const SAFETY_WARNINGS = {
     'Reminder times come from the saved prescription. To change them, please ask your doctor or pharmacist first.',
   newPrescription:
     'The assistant cannot prescribe, recommend new medicines or diagnose. Please ask a doctor or pharmacist.',
-  noMedicines: 'No active medicines are saved yet. Please add medicines from the prescription first.',
+  noMedicines:
+    'No active medicines are saved yet. Please add medicines from the prescription first.',
   unconfirmed: (count: number) =>
     `${count} dose${count === 1 ? ' is' : 's are'} not confirmed yet. Unconfirmed does not mean missed — please check and mark them.`,
-  lowStock: (name: string, stock: number) => `${name} is running low (${stock} left). Please arrange a refill.`,
-  outOfStock: (name: string) => `${name} appears to be out of stock. Please arrange a refill and ask your pharmacist.`,
-  dataUnavailable: 'Some medicine information could not be loaded right now, so this answer may be incomplete.',
+  lowStock: (name: string, stock: number) =>
+    `${name} is running low (${stock} left). Please arrange a refill.`,
+  outOfStock: (name: string) =>
+    `${name} appears to be out of stock. Please arrange a refill and ask your pharmacist.`,
+  dataUnavailable:
+    'Some medicine information could not be loaded right now, so this answer may be incomplete.',
   outOfScope:
     'For questions about symptoms, side effects, interactions or changing medicines, please ask a doctor or pharmacist.',
-  unsafeTextReplaced: 'Some advice was removed because changing doses must be decided by your doctor or pharmacist.',
+  unsafeTextReplaced:
+    'Some advice was removed because changing doses must be decided by your doctor or pharmacist.',
 } as const;
 
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -119,5 +125,7 @@ export function guardFinalText(raw: string): GuardedText {
   if (UNSAFE_PATTERNS.some((p) => p.test(text))) {
     return { text: FALLBACK_MESSAGE, replacedBecause: 'UNSAFE' };
   }
-  return { text: text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : text };
+  return {
+    text: text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : text,
+  };
 }

@@ -10,7 +10,14 @@ import {
   logDose,
   updateMedicine,
 } from '../services/firestoreService';
-import { doseLogQuerySchema, doseLogSchema, idParam, medicineCreateSchema, medicinePatchSchema, parse } from '../validation';
+import {
+  doseLogQuerySchema,
+  doseLogSchema,
+  idParam,
+  medicineCreateSchema,
+  medicinePatchSchema,
+  parse,
+} from '../validation';
 
 export const medicineRouter = Router();
 
@@ -25,15 +32,25 @@ medicineRouter.post('/medicines', requireProfile, requireRole('patient'), async 
   res.status(201).json(await createMedicine(req.profile!.uid, input));
 });
 
-medicineRouter.patch('/medicines/:medicineId', requireProfile, requireRole('patient'), async (req, res) => {
-  const patch = parse(medicinePatchSchema, req.body);
-  res.json(await updateMedicine(req.profile!.uid, parse(idParam, req.params.medicineId), patch));
-});
+medicineRouter.patch(
+  '/medicines/:medicineId',
+  requireProfile,
+  requireRole('patient'),
+  async (req, res) => {
+    const patch = parse(medicinePatchSchema, req.body);
+    res.json(await updateMedicine(req.profile!.uid, parse(idParam, req.params.medicineId), patch));
+  },
+);
 
-medicineRouter.delete('/medicines/:medicineId', requireProfile, requireRole('patient'), async (req, res) => {
-  await deleteMedicine(req.profile!.uid, parse(idParam, req.params.medicineId));
-  res.status(204).end();
-});
+medicineRouter.delete(
+  '/medicines/:medicineId',
+  requireProfile,
+  requireRole('patient'),
+  async (req, res) => {
+    await deleteMedicine(req.profile!.uid, parse(idParam, req.params.medicineId));
+    res.status(204).end();
+  },
+);
 
 // ---- Dose logs ----
 

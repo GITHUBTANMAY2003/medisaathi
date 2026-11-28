@@ -51,9 +51,14 @@ caregiverRouter.get('/patients', requireProfile, requireRole('caregiver'), async
   res.json({ items: items.filter((link) => link.status === 'APPROVED') });
 });
 
-caregiverRouter.post('/links/:linkId/approve', requireProfile, requireRole('patient'), async (req, res) => {
-  res.json(await approveLink(req.profile!.uid, parse(idParam, req.params.linkId)));
-});
+caregiverRouter.post(
+  '/links/:linkId/approve',
+  requireProfile,
+  requireRole('patient'),
+  async (req, res) => {
+    res.json(await approveLink(req.profile!.uid, parse(idParam, req.params.linkId)));
+  },
+);
 
 caregiverRouter.post('/links/:linkId/revoke', requireProfile, async (req, res) => {
   res.json(await revokeLink(req.profile!.uid, parse(idParam, req.params.linkId)));

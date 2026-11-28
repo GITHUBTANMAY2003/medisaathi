@@ -48,7 +48,9 @@ export function buildDaySchedule(input: DayScheduleInput): ScheduleEntry[] {
     const logs = doseLogs.filter((l) => l.medicineId === medicine.id);
     for (const localTime of validPrescribedTimes(medicine)) {
       const slot = zonedTimeToUtc(dateKey, localTime, timeZone);
-      const log = logs.find((l) => Math.abs(new Date(l.scheduledTime).getTime() - slot.getTime()) < MATCH_WINDOW_MS);
+      const log = logs.find(
+        (l) => Math.abs(new Date(l.scheduledTime).getTime() - slot.getTime()) < MATCH_WINDOW_MS,
+      );
       const status = statusFor(log, slot, now);
       entries.push({
         medicineId: medicine.id,
@@ -64,6 +66,8 @@ export function buildDaySchedule(input: DayScheduleInput): ScheduleEntry[] {
   }
 
   return entries.sort(
-    (a, b) => a.scheduledTime.localeCompare(b.scheduledTime) || a.medicineName.localeCompare(b.medicineName),
+    (a, b) =>
+      a.scheduledTime.localeCompare(b.scheduledTime) ||
+      a.medicineName.localeCompare(b.medicineName),
   );
 }

@@ -13,10 +13,7 @@ export interface AgentResponse {
     actionId: string;
     type: string;
     description: string;
-    status:
-      | "PENDING_APPROVAL"
-      | "APPROVED"
-      | "REJECTED";
+    status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
   }[];
   warnings: string[];
   requiresApproval: boolean;
@@ -51,7 +48,10 @@ export async function sendAgentMessage(userId: string, message: string): Promise
  * re-checks the user and the action before carrying it out.
  * @returns the action with its new status.
  */
-export async function approveAgentAction(actionId: string, approved: boolean = true): Promise<AgentAction> {
+export async function approveAgentAction(
+  actionId: string,
+  approved: boolean = true,
+): Promise<AgentAction> {
   await mockDelay();
   return {
     actionId,

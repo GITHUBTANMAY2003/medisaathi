@@ -31,7 +31,10 @@ import type {
   TodaySchedule,
 } from '../core/agent.types';
 // TODO(member-4-integration): Replace with real service import
-import { MockAgentContextService, type MockAgentContextOptions } from './mock/mockAgentContextService';
+import {
+  MockAgentContextService,
+  type MockAgentContextOptions,
+} from './mock/mockAgentContextService';
 
 export interface AgentContextService {
   /** Active medicines of ctx.patientId. Empty array when there are none. */
@@ -41,13 +44,18 @@ export interface AgentContextService {
   getAdherenceSummary(ctx: AgentRequestContext, period: AdherencePeriod): Promise<AdherenceSummary>;
   getRefillStatus(ctx: AgentRequestContext): Promise<RefillStatus[]>;
   /** The ONLY write. Called solely by agentActionService after explicit approval. Idempotent. */
-  executeApprovedReminderPlan(ctx: AgentRequestContext, plan: ApprovedReminderPlan): Promise<ReminderPlanExecutionResult>;
+  executeApprovedReminderPlan(
+    ctx: AgentRequestContext,
+    plan: ApprovedReminderPlan,
+  ): Promise<ReminderPlanExecutionResult>;
 }
 
 export type AgentContextServiceOptions = MockAgentContextOptions;
 
 /** Composition point used by index.ts. Swap the implementation here when Member 4 is ready. */
-export function createAgentContextService(options: AgentContextServiceOptions = {}): AgentContextService {
+export function createAgentContextService(
+  options: AgentContextServiceOptions = {},
+): AgentContextService {
   // TODO(member-4-integration): Replace with real service import
   return new MockAgentContextService(options);
 }

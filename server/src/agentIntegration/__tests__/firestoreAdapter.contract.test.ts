@@ -11,7 +11,11 @@ import { FIXTURE_IDS } from '../../../agent/adapters/mock/fixtures';
 import { runAgentContextServiceContract } from '../../../agent/__tests__/contract/agentContextService.contract';
 import { NOW, ctxFor } from '../../../agent/__tests__/helpers';
 import { AgentError } from '../../../agent/core/errors';
-import { FirestoreAgentContextService, toAgentDoseLog, toAgentMedicine } from '../firestoreAgentContextService';
+import {
+  FirestoreAgentContextService,
+  toAgentDoseLog,
+  toAgentMedicine,
+} from '../firestoreAgentContextService';
 import { createFakeDataSource } from './fakeDataSource';
 
 const quiet = () => {};
@@ -20,18 +24,29 @@ const make = () => {
   return { data, service: new FirestoreAgentContextService({ dataSource: data, log: quiet }) };
 };
 
-runAgentContextServiceContract('FirestoreAgentContextService (in-memory data source)', () => make().service);
+runAgentContextServiceContract(
+  'FirestoreAgentContextService (in-memory data source)',
+  () => make().service,
+);
 
 describe('FirestoreAgentContextService parity with the mock adapter', () => {
-  for (const who of [FIXTURE_IDS.patientRamesh, FIXTURE_IDS.patientLakshmi, FIXTURE_IDS.patientGopal]) {
+  for (const who of [
+    FIXTURE_IDS.patientRamesh,
+    FIXTURE_IDS.patientLakshmi,
+    FIXTURE_IDS.patientGopal,
+  ]) {
     it(`same medicines, schedule, adherence and refill numbers for ${who}`, async () => {
       const real = make().service;
       const mock = new MockAgentContextService();
       const ctx = ctxFor(who);
-      const byId = <T extends { id: string }>(list: T[]) => [...list].sort((a, b) => a.id.localeCompare(b.id));
+      const byId = <T extends { id: string }>(list: T[]) =>
+        [...list].sort((a, b) => a.id.localeCompare(b.id));
       assert.deepEqual(byId(await real.getMyMedicines(ctx)), byId(await mock.getMyMedicines(ctx)));
       assert.deepEqual(await real.getTodaySchedule(ctx), await mock.getTodaySchedule(ctx));
-      assert.deepEqual(await real.getAdherenceSummary(ctx, 'today'), await mock.getAdherenceSummary(ctx, 'today'));
+      assert.deepEqual(
+        await real.getAdherenceSummary(ctx, 'today'),
+        await mock.getAdherenceSummary(ctx, 'today'),
+      );
       assert.deepEqual(
         await real.getAdherenceSummary(ctx, 'last_7_days'),
         await mock.getAdherenceSummary(ctx, 'last_7_days'),
@@ -42,7 +57,9 @@ describe('FirestoreAgentContextService parity with the mock adapter', () => {
 
   it('a caregiver reads only an APPROVED patient', async () => {
     const { service } = make();
-    const meds = await service.getMyMedicines(ctxFor(FIXTURE_IDS.caregiverPriya, FIXTURE_IDS.patientRamesh));
+    const meds = await service.getMyMedicines(
+      ctxFor(FIXTURE_IDS.caregiverPriya, FIXTURE_IDS.patientRamesh),
+    );
     assert.ok(meds.length > 0);
     await assert.rejects(
       service.getMyMedicines(ctxFor(FIXTURE_IDS.caregiverPriya, FIXTURE_IDS.patientLakshmi)), // link is PENDING
@@ -54,8 +71,13 @@ describe('FirestoreAgentContextService parity with the mock adapter', () => {
 describe('FirestoreAgentContextService mapping and writes', () => {
   it('stored medicines without a refill threshold report THRESHOLD_NOT_SET (no invented default)', () => {
     const med = toAgentMedicine({
-      id: 'm1', userId: 'p1', name: 'Metformin', dosage: '500 mg', frequency: 'Twice daily',
-      prescribedTimes: ['08:00', '20:00'], stock: 10,
+      id: 'm1',
+      userId: 'p1',
+      name: 'Metformin',
+      dosage: '500 mg',
+      frequency: 'Twice daily',
+      prescribedTimes: ['08:00', '20:00'],
+      stock: 10,
     });
     assert.equal(med.active, true);
     assert.equal(med.refillThreshold, undefined);
@@ -64,7 +86,11 @@ describe('FirestoreAgentContextService mapping and writes', () => {
 
   it('SNOOZED dose logs count as PENDING (not confirmed), never as taken or missed', () => {
     const log = toAgentDoseLog({
-      id: 'l1', userId: 'p1', medicineId: 'm1', scheduledTime: '2026-11-28T02:30:00.000Z', status: 'SNOOZED',
+      id: 'l1',
+      userId: 'p1',
+      medicineId: 'm1',
+      scheduledTime: '2026-11-28T02:30:00.000Z',
+      status: 'SNOOZED',
     });
     assert.equal(log.status, 'PENDING');
   });
@@ -81,7 +107,10 @@ describe('FirestoreAgentContextService mapping and writes', () => {
       approvedByRole: 'caregiver' as const,
       items: [{ medicineId: 'med-1', times: ['20:00', '08:00'] }],
     };
-    const [a, b] = await Promise.all([service.executeApprovedReminderPlan(ctx, plan), service.executeApprovedReminderPlan(ctx, plan)]);
+    const [a, b] = await Promise.all([
+      service.executeApprovedReminderPlan(ctx, plan),
+      service.executeApprovedReminderPlan(ctx, plan),
+    ]);
     assert.equal(data.writes, 1);
     assert.equal(a.planId, b.planId);
     assert.equal(a.planId, 'reminder-plan:integration-1');
@@ -98,10 +127,16 @@ describe('FirestoreAgentContextService mapping and writes', () => {
       throw new Error('PERMISSION_DENIED patient Ramesh secret detail');
     };
     const lines: string[] = [];
-    const service = new FirestoreAgentContextService({ dataSource: data, log: (l) => lines.push(l) });
+    const service = new FirestoreAgentContextService({
+      dataSource: data,
+      log: (l) => lines.push(l),
+    });
     await assert.rejects(
       service.getRefillStatus(ctxFor(FIXTURE_IDS.patientRamesh)),
-      (e: unknown) => e instanceof AgentError && e.code === 'DATA_SOURCE_UNAVAILABLE' && !e.message.includes('Ramesh'),
+      (e: unknown) =>
+        e instanceof AgentError &&
+        e.code === 'DATA_SOURCE_UNAVAILABLE' &&
+        !e.message.includes('Ramesh'),
     );
     assert.ok(lines.every((l) => !l.includes('Ramesh') && !l.includes('secret')));
   });

@@ -17,14 +17,22 @@ export function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S
 const name = (max: number) => z.string().trim().min(1).max(max);
 
 /** 24-hour local time of day, "HH:mm". */
-const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:mm, for example 08:30');
+const timeOfDay = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:mm, for example 08:30');
 
 /** ISO 8601 date-time that includes a time zone ("Z" or an offset), so it means one exact moment. */
 const isoInstant = z
   .string()
-  .refine((value) => /^\d{4}-\d{2}-\d{2}T/.test(value) && /(Z|[+-]\d{2}:?\d{2})$/i.test(value) && !Number.isNaN(Date.parse(value)), {
-    message: 'Use an ISO 8601 date-time with a time zone, for example 2026-11-28T08:00:00Z',
-  })
+  .refine(
+    (value) =>
+      /^\d{4}-\d{2}-\d{2}T/.test(value) &&
+      /(Z|[+-]\d{2}:?\d{2})$/i.test(value) &&
+      !Number.isNaN(Date.parse(value)),
+    {
+      message: 'Use an ISO 8601 date-time with a time zone, for example 2026-11-28T08:00:00Z',
+    },
+  )
   .transform((value) => new Date(value).toISOString());
 
 // Unknown keys are rejected on purpose: the client may never send userId, role changes, etc.
@@ -40,7 +48,9 @@ export const profilePatchSchema = z
     name: name(80).optional(),
     language: z.string().trim().min(2).max(10).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, { message: 'Send at least one field to change.' });
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to change.',
+  });
 
 export const medicineCreateSchema = z.strictObject({
   name: name(120),
@@ -60,7 +70,9 @@ export const medicinePatchSchema = z
     stock: z.number().int().min(0).max(100000).optional(),
     instructions: z.string().trim().max(500).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, { message: 'Send at least one field to change.' });
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to change.',
+  });
 
 export const doseLogSchema = z
   .strictObject({
@@ -81,7 +93,10 @@ export const doseLogQuerySchema = z.object({
 });
 
 export const redeemSchema = z.strictObject({
-  code: z.string().trim().regex(/^\d{6}$/, 'The code is 6 digits.'),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'The code is 6 digits.'),
 });
 
 export const idParam = z.string().min(1).max(200);

@@ -22,7 +22,11 @@ const ISO = z.iso.datetime({ offset: true });
 // ─── Requests ────────────────────────────────────────────────────────────────
 
 export const ChatRequestSchema = z.strictObject({
-  message: z.string().trim().min(1, 'message must not be empty').max(1000, 'message is too long (max 1000)'),
+  message: z
+    .string()
+    .trim()
+    .min(1, 'message must not be empty')
+    .max(1000, 'message is too long (max 1000)'),
   /** Optional: which patient to talk about. Always checked against the verified identity. */
   patientId: ID.optional(),
   /** Optional: continue an earlier conversation (from a previous response). */
@@ -74,7 +78,14 @@ const ReminderPlanSchema = z.strictObject({
 
 const ActorSchema = z.strictObject({ userId: ID, role: ROLE });
 
-export const ACTION_STATUSES = ['PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'EXPIRED', 'COMPLETED', 'FAILED'] as const;
+export const ACTION_STATUSES = [
+  'PENDING_APPROVAL',
+  'APPROVED',
+  'REJECTED',
+  'EXPIRED',
+  'COMPLETED',
+  'FAILED',
+] as const;
 
 export const PublicAgentActionSchema = z.strictObject({
   actionId: z.uuid(),
@@ -96,7 +107,11 @@ export const PublicAgentActionSchema = z.strictObject({
 
 const COUNT = z.number().int().min(0);
 const AdherenceCountsSchema = z.strictObject({
-  taken: COUNT, skipped: COUNT, recordedMissed: COUNT, unconfirmed: COUNT, upcoming: COUNT,
+  taken: COUNT,
+  skipped: COUNT,
+  recordedMissed: COUNT,
+  unconfirmed: COUNT,
+  upcoming: COUNT,
 });
 const DATE_KEY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -105,7 +120,13 @@ export const ChatSummarySchema = z.strictObject({
     .strictObject({
       date: DATE_KEY,
       timeZone: z.string().min(1),
-      totals: z.strictObject({ TAKEN: COUNT, SKIPPED: COUNT, RECORDED_MISSED: COUNT, UNCONFIRMED: COUNT, UPCOMING: COUNT }),
+      totals: z.strictObject({
+        TAKEN: COUNT,
+        SKIPPED: COUNT,
+        RECORDED_MISSED: COUNT,
+        UNCONFIRMED: COUNT,
+        UPCOMING: COUNT,
+      }),
     })
     .optional(),
   adherence: z
@@ -138,7 +159,14 @@ export const ToolActivitySchema = z.strictObject({
   calls: z.array(
     z.strictObject({
       tool: z.string().min(1),
-      outcome: z.enum(['OK', 'UNKNOWN_TOOL', 'INVALID_ARGUMENTS', 'BUDGET_EXHAUSTED', 'PROPOSAL_LIMIT_REACHED', 'TOOL_ERROR']),
+      outcome: z.enum([
+        'OK',
+        'UNKNOWN_TOOL',
+        'INVALID_ARGUMENTS',
+        'BUDGET_EXHAUSTED',
+        'PROPOSAL_LIMIT_REACHED',
+        'TOOL_ERROR',
+      ]),
       resultCount: COUNT.optional(),
     }),
   ),
@@ -162,16 +190,25 @@ export const AgentChatResponseSchema = z
   .refine((r) => r.requiresApproval === (r.pendingAction?.status === 'PENDING_APPROVAL'), {
     message: 'requiresApproval must match pendingAction',
   })
-  .refine((r) => r.actions.length === (r.pendingAction ? 1 : 0) && r.pendingActionId === r.pendingAction?.actionId, {
-    message: 'actions / pendingActionId must mirror pendingAction',
-  }) satisfies z.ZodType<AgentChatResponse>;
+  .refine(
+    (r) =>
+      r.actions.length === (r.pendingAction ? 1 : 0) &&
+      r.pendingActionId === r.pendingAction?.actionId,
+    {
+      message: 'actions / pendingActionId must mirror pendingAction',
+    },
+  ) satisfies z.ZodType<AgentChatResponse>;
 
 const ExecutionResultSchema = z.strictObject({
   planId: z.string().min(1),
   alreadyExecuted: z.boolean(),
   requiresPatientDeviceSync: z.boolean(),
   reminders: z.array(
-    z.strictObject({ medicineId: ID, medicineName: z.string(), times: z.array(z.string().regex(HHMM)) }),
+    z.strictObject({
+      medicineId: ID,
+      medicineName: z.string(),
+      times: z.array(z.string().regex(HHMM)),
+    }),
   ),
 });
 

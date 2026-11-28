@@ -22,7 +22,9 @@ const PROFILES: Record<string, { role: 'patient' | 'caregiver'; name: string }> 
   [FIXTURE_IDS.caregiverPriya]: { role: 'caregiver', name: 'Priya Kumar' },
   [FIXTURE_IDS.caregiverMeera]: { role: 'caregiver', name: 'Meera Das' },
 };
-const APPROVED: Record<string, string[]> = { [FIXTURE_IDS.caregiverPriya]: [FIXTURE_IDS.patientRamesh] };
+const APPROVED: Record<string, string[]> = {
+  [FIXTURE_IDS.caregiverPriya]: [FIXTURE_IDS.patientRamesh],
+};
 
 /** Same contract as requireProfile: "Bearer test:<uid>" proves <uid>; the role comes from stored profiles. */
 const fakeRequireProfile: RequestHandler = (req, _res, next) => {
@@ -62,7 +64,10 @@ describe('merged backend + agent (HTTP)', () => {
     const meds = await api.get('/medicines');
     assert.equal(meds.status, 401);
     assert.equal(meds.body.error.code, 'UNAUTHENTICATED');
-    const bad = await api.post('/auth/register').set('Content-Type', 'application/json').send('{ not json');
+    const bad = await api
+      .post('/auth/register')
+      .set('Content-Type', 'application/json')
+      .send('{ not json');
     assert.equal(bad.status, 400);
     assert.equal(bad.body.error.code, 'BAD_JSON');
   });
@@ -76,7 +81,10 @@ describe('merged backend + agent (HTTP)', () => {
       assert.ok(res.headers['x-request-id']);
     }
     // The dev-only mock header is ignored: mock auth is not mounted in the merged app.
-    const mock = await api.post('/api/agent/chat').set('X-Mock-User-Id', FIXTURE_IDS.patientRamesh).send({ message: 'hi' });
+    const mock = await api
+      .post('/api/agent/chat')
+      .set('X-Mock-User-Id', FIXTURE_IDS.patientRamesh)
+      .send({ message: 'hi' });
     assert.equal(mock.status, 401);
   });
 
@@ -100,7 +108,10 @@ describe('merged backend + agent (HTTP)', () => {
     assert.equal(chat.body.pendingAction.patientId, FIXTURE_IDS.patientRamesh);
     assert.equal(data.writes, 0);
 
-    const approve = await api.post(`/api/agent/actions/${actionId}/approve`).set(as(FIXTURE_IDS.patientRamesh)).send({});
+    const approve = await api
+      .post(`/api/agent/actions/${actionId}/approve`)
+      .set(as(FIXTURE_IDS.patientRamesh))
+      .send({});
     assert.equal(approve.status, 200, JSON.stringify(approve.body));
     assert.equal(approve.body.action.status, 'COMPLETED');
     assert.equal(approve.body.result.alreadyExecuted, false);
@@ -109,14 +120,20 @@ describe('merged backend + agent (HTTP)', () => {
     const [planId] = [...data.carePlans.keys()];
     assert.equal(approve.body.result.planId, planId);
 
-    const again = await api.post(`/api/agent/actions/${actionId}/approve`).set(as(FIXTURE_IDS.patientRamesh)).send({});
+    const again = await api
+      .post(`/api/agent/actions/${actionId}/approve`)
+      .set(as(FIXTURE_IDS.patientRamesh))
+      .send({});
     assert.ok([200, 409].includes(again.status), `replay status ${again.status}`);
     assert.equal(data.writes, 1); // never twice
   });
 
   it('patient: rejecting a draft writes nothing', async () => {
     const { api, data } = makeApp();
-    const chat = await api.post('/api/agent/chat').set(as(FIXTURE_IDS.patientRamesh)).send({ message: 'Set up reminders please' });
+    const chat = await api
+      .post('/api/agent/chat')
+      .set(as(FIXTURE_IDS.patientRamesh))
+      .send({ message: 'Set up reminders please' });
     const reject = await api
       .post(`/api/agent/actions/${chat.body.pendingAction.actionId}/reject`)
       .set(as(FIXTURE_IDS.patientRamesh))
@@ -135,7 +152,10 @@ describe('merged backend + agent (HTTP)', () => {
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
     assert.ok(ok.body.summary?.adherence, 'summary.adherence present');
 
-    const denied = await api.post('/api/agent/chat').set(as(FIXTURE_IDS.caregiverMeera)).send({ message: 'hi' });
+    const denied = await api
+      .post('/api/agent/chat')
+      .set(as(FIXTURE_IDS.caregiverMeera))
+      .send({ message: 'hi' });
     assert.equal(denied.status, 403);
     assert.equal(denied.body.error.code, 'NO_LINKED_PATIENT');
 

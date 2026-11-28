@@ -84,7 +84,13 @@ export function hashPayload(payload: ReminderPlan): string {
     payload.patientId,
     payload.timeZone,
     payload.source,
-    payload.items.map((i) => [i.medicineId, i.medicineName, i.dosage, [...i.times], i.instructions ?? null]),
+    payload.items.map((i) => [
+      i.medicineId,
+      i.medicineName,
+      i.dosage,
+      [...i.times],
+      i.instructions ?? null,
+    ]),
   ]);
 }
 
@@ -93,7 +99,14 @@ export function fingerprintMedicines(medicines: Medicine[]): string {
   return sha256(
     [...medicines]
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((m) => [m.id, m.name, m.dosage, m.active, [...m.prescribedTimes].sort(), m.instructions ?? null]),
+      .map((m) => [
+        m.id,
+        m.name,
+        m.dosage,
+        m.active,
+        [...m.prescribedTimes].sort(),
+        m.instructions ?? null,
+      ]),
   );
 }
 
@@ -109,7 +122,8 @@ export function buildPlanItem(medicine: Medicine | undefined): ReminderPlanItem 
     cleanText(medicine.name) === '' ||
     !fitsLimit(medicine.name, TEXT_LIMITS.name) ||
     !fitsLimit(medicine.dosage, TEXT_LIMITS.dosage) ||
-    (medicine.instructions !== undefined && !fitsLimit(medicine.instructions, TEXT_LIMITS.instructions))
+    (medicine.instructions !== undefined &&
+      !fitsLimit(medicine.instructions, TEXT_LIMITS.instructions))
   ) {
     return 'RECORD_UNREADABLE';
   }
@@ -126,7 +140,9 @@ export function buildPlanItem(medicine: Medicine | undefined): ReminderPlanItem 
     medicineName: cleanText(medicine.name),
     dosage: cleanText(medicine.dosage),
     times: [...new Set(medicine.prescribedTimes)].sort(),
-    ...(medicine.instructions && cleanText(medicine.instructions) ? { instructions: cleanText(medicine.instructions) } : {}),
+    ...(medicine.instructions && cleanText(medicine.instructions)
+      ? { instructions: cleanText(medicine.instructions) }
+      : {}),
   };
 }
 
@@ -136,7 +152,8 @@ export function describePlan(items: ReminderPlanItem[]): string {
 
 export function reviewLines(items: ReminderPlanItem[]): string[] {
   return items.map(
-    (i) => `${i.medicineName} — ${i.dosage} — at ${i.times.join(', ')}${i.instructions ? ` — ${i.instructions}` : ''}`,
+    (i) =>
+      `${i.medicineName} — ${i.dosage} — at ${i.times.join(', ')}${i.instructions ? ` — ${i.instructions}` : ''}`,
   );
 }
 
@@ -180,14 +197,20 @@ export class AgentActionService {
     this.contextService = deps.contextService;
     this.ttlMs = deps.ttlMs;
     this.newId = deps.newId ?? randomUUID;
-    this.adapterTimeoutMs = Math.min(deps.adapterTimeoutMs ?? ADAPTER_TIMEOUT_MS, EXECUTION_LOCK_MS - 1000);
+    this.adapterTimeoutMs = Math.min(
+      deps.adapterTimeoutMs ?? ADAPTER_TIMEOUT_MS,
+      EXECUTION_LOCK_MS - 1000,
+    );
   }
 
   /**
    * Steps 2–6: read the saved medicines, check completeness, build the structured proposal from
    * the saved record only, and store it as PENDING_APPROVAL. Writes NOTHING to patient data.
    */
-  async proposeReminderPlan(ctx: AgentRequestContext, medicineIds: string[]): Promise<ProposalOutcome> {
+  async proposeReminderPlan(
+    ctx: AgentRequestContext,
+    medicineIds: string[],
+  ): Promise<ProposalOutcome> {
     assertCanActForPatient(ctx.auth, ctx.patientId);
 
     // Canonical order, so the same request always yields the same payload (and payload hash).
@@ -211,16 +234,29 @@ export class AgentActionService {
       return { ok: false, excluded };
     }
 
-    const proposedPayload: ReminderPlan = { patientId: ctx.patientId, timeZone: ctx.timeZone, source: 'PRESCRIBED_TIMES', items };
+    const proposedPayload: ReminderPlan = {
+      patientId: ctx.patientId,
+      timeZone: ctx.timeZone,
+      source: 'PRESCRIBED_TIMES',
+      items,
+    };
     const proposedPayloadHash = hashPayload(proposedPayload);
 
     const duplicate = await this.store(() =>
-      this.repo.findOpenDuplicate({ actorUserId: ctx.auth.userId, patientId: ctx.patientId, proposedPayloadHash, now: ctx.now }),
+      this.repo.findOpenDuplicate({
+        actorUserId: ctx.auth.userId,
+        patientId: ctx.patientId,
+        proposedPayloadHash,
+        now: ctx.now,
+      }),
     );
     if (duplicate) {
       return { ok: true, action: duplicate, excluded, reused: true }; // the same draft, asked for again
     }
-    if ((await this.store(() => this.repo.countPendingByActor(ctx.auth.userId, ctx.now))) >= MAX_PENDING_ACTIONS_PER_ACTOR) {
+    if (
+      (await this.store(() => this.repo.countPendingByActor(ctx.auth.userId, ctx.now))) >=
+      MAX_PENDING_ACTIONS_PER_ACTOR
+    ) {
       throw new AgentError('TOO_MANY_PENDING_ACTIONS', 'pending action limit reached');
     }
 
@@ -239,7 +275,14 @@ export class AgentActionService {
       status: 'PENDING_APPROVAL',
       createdAt,
       expiresAt: new Date(ctx.now.getTime() + this.ttlMs).toISOString(),
-      audit: [{ event: 'PROPOSED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at: createdAt }],
+      audit: [
+        {
+          event: 'PROPOSED',
+          actorUserId: ctx.auth.userId,
+          actorRole: ctx.auth.role,
+          at: createdAt,
+        },
+      ],
     };
     await this.store(() => this.repo.create(action));
     return { ok: true, action, excluded, reused: false };
@@ -261,36 +304,60 @@ export class AgentActionService {
     }
 
     // Integrity: the stored proposal must be exactly what was proposed.
-    if (hashPayload(action.proposedPayload) !== action.proposedPayloadHash || action.proposedPayload.patientId !== action.patientId) {
+    if (
+      hashPayload(action.proposedPayload) !== action.proposedPayloadHash ||
+      action.proposedPayload.patientId !== action.patientId
+    ) {
       await this.fail(ctx, action, 'PAYLOAD_MODIFIED');
       throw new AgentError('PAYLOAD_MODIFIED', 'stored proposal does not match its hash');
     }
 
     // Revalidate against the CURRENT saved prescription.
     const requestCtx: AgentRequestContext = { ...ctx, patientId: action.patientId };
-    const current = await withTimeout(this.contextService.getMyMedicines(requestCtx), this.adapterTimeoutMs, 'DATA_SOURCE_UNAVAILABLE');
-    const referenced = action.proposedPayload.items.map((i) => current.find((m) => m.id === i.medicineId));
+    const current = await withTimeout(
+      this.contextService.getMyMedicines(requestCtx),
+      this.adapterTimeoutMs,
+      'DATA_SOURCE_UNAVAILABLE',
+    );
+    const referenced = action.proposedPayload.items.map((i) =>
+      current.find((m) => m.id === i.medicineId),
+    );
     if (referenced.some((m) => m === undefined || !m.active)) {
-      throw new AgentError('INVALID_MEDICINE_REFERENCE', 'a referenced medicine no longer exists or is inactive');
+      throw new AgentError(
+        'INVALID_MEDICINE_REFERENCE',
+        'a referenced medicine no longer exists or is inactive',
+      );
     }
     const stillIdentical = action.proposedPayload.items.every((item, index) => {
       const rebuilt = buildPlanItem(referenced[index]);
-      return typeof rebuilt !== 'string' && rebuilt.times.join(',') === item.times.join(',') && rebuilt.dosage === item.dosage;
+      return (
+        typeof rebuilt !== 'string' &&
+        rebuilt.times.join(',') === item.times.join(',') &&
+        rebuilt.dosage === item.dosage
+      );
     });
-    if (!stillIdentical || fingerprintMedicines(referenced as Medicine[]) !== action.medicineFingerprint) {
+    if (
+      !stillIdentical ||
+      fingerprintMedicines(referenced as Medicine[]) !== action.medicineFingerprint
+    ) {
       throw new AgentError('PLAN_STALE', 'the saved prescription changed after the proposal');
     }
 
     // Atomic claim: exactly one request moves the action to APPROVED and executes it.
     const at = ctx.now.toISOString();
-    const claimFrom: AgentActionStatus[] = resumable ? ['APPROVED'] : ['PENDING_APPROVAL', 'FAILED'];
+    const claimFrom: AgentActionStatus[] = resumable
+      ? ['APPROVED']
+      : ['PENDING_APPROVAL', 'FAILED'];
     const claimed = await this.store(() =>
       this.repo.transition(actionId, claimFrom, (a) => ({
         status: 'APPROVED',
         approvedAt: at,
         approvedByUserId: ctx.auth.userId,
         approvedByRole: ctx.auth.role,
-        audit: [...a.audit, { event: 'APPROVED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
+        audit: [
+          ...a.audit,
+          { event: 'APPROVED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at },
+        ],
       })),
     );
     if (!claimed) {
@@ -300,15 +367,22 @@ export class AgentActionService {
     // THE single execution boundary.
     let result: ReminderPlanExecutionResult;
     try {
-      result = await withTimeout(this.contextService.executeApprovedReminderPlan(requestCtx, {
-        actionId: claimed.actionId,
-        idempotencyKey: claimed.idempotencyKey,
-        patientId: claimed.patientId,
-        timeZone: claimed.proposedPayload.timeZone,
-        approvedByUserId: ctx.auth.userId,
-        approvedByRole: ctx.auth.role,
-        items: claimed.proposedPayload.items.map((i) => ({ medicineId: i.medicineId, times: [...i.times] })),
-      }), this.adapterTimeoutMs, 'DATA_SOURCE_UNAVAILABLE');
+      result = await withTimeout(
+        this.contextService.executeApprovedReminderPlan(requestCtx, {
+          actionId: claimed.actionId,
+          idempotencyKey: claimed.idempotencyKey,
+          patientId: claimed.patientId,
+          timeZone: claimed.proposedPayload.timeZone,
+          approvedByUserId: ctx.auth.userId,
+          approvedByRole: ctx.auth.role,
+          items: claimed.proposedPayload.items.map((i) => ({
+            medicineId: i.medicineId,
+            times: [...i.times],
+          })),
+        }),
+        this.adapterTimeoutMs,
+        'DATA_SOURCE_UNAVAILABLE',
+      );
     } catch (error) {
       if (isDeadlineError(error)) {
         // Outcome unknown: the write may still finish. Stay APPROVED (not FAILED); after EXECUTION_LOCK_MS a
@@ -317,7 +391,8 @@ export class AgentActionService {
       }
       const code = isAgentError(error) ? error.code : 'DATA_SOURCE_UNAVAILABLE';
       await this.fail(ctx, claimed, code, ['APPROVED']);
-      throw isAgentError(error) && ['PLAN_STALE', 'PATIENT_NOT_LINKED', 'INVALID_MEDICINE_REFERENCE'].includes(error.code)
+      throw isAgentError(error) &&
+        ['PLAN_STALE', 'PATIENT_NOT_LINKED', 'INVALID_MEDICINE_REFERENCE'].includes(error.code)
         ? error
         : new AgentError('DATA_SOURCE_UNAVAILABLE', 'reminder plan execution failed');
     }
@@ -327,7 +402,10 @@ export class AgentActionService {
         status: 'COMPLETED',
         executedAt: at,
         result,
-        audit: [...a.audit, { event: 'COMPLETED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
+        audit: [
+          ...a.audit,
+          { event: 'COMPLETED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at },
+        ],
       })),
     );
     if (!completed) {
@@ -337,7 +415,11 @@ export class AgentActionService {
   }
 
   /** Never executes anything. */
-  async reject(ctx: DecisionContext, actionId: string, reason?: string): Promise<AgentActionRecord> {
+  async reject(
+    ctx: DecisionContext,
+    actionId: string,
+    reason?: string,
+  ): Promise<AgentActionRecord> {
     const action = await this.loadAuthorized(ctx.auth, actionId);
     if (action.status === 'REJECTED') {
       return action; // repeated request
@@ -353,7 +435,10 @@ export class AgentActionService {
         rejectedByUserId: ctx.auth.userId,
         rejectedByRole: ctx.auth.role,
         ...(reason ? { rejectionReason: reason } : {}),
-        audit: [...a.audit, { event: 'REJECTED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
+        audit: [
+          ...a.audit,
+          { event: 'REJECTED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at },
+        ],
       })),
     );
     if (rejected) {
@@ -363,7 +448,9 @@ export class AgentActionService {
     if (latest?.status === 'REJECTED') {
       return latest;
     }
-    throw new AgentError(latest?.status === 'APPROVED' ? 'ACTION_IN_PROGRESS' : 'ACTION_ALREADY_DECIDED');
+    throw new AgentError(
+      latest?.status === 'APPROVED' ? 'ACTION_IN_PROGRESS' : 'ACTION_ALREADY_DECIDED',
+    );
   }
 
   /** Removes drafts created by a chat turn that ultimately failed (best effort). */
@@ -415,7 +502,15 @@ export class AgentActionService {
     await this.store(() =>
       this.repo.transition(action.actionId, ['PENDING_APPROVAL', 'FAILED'], (a) => ({
         status: 'EXPIRED',
-        audit: [...a.audit, { event: 'EXPIRED', actorUserId: 'system', actorRole: 'system', at: ctx.now.toISOString() }],
+        audit: [
+          ...a.audit,
+          {
+            event: 'EXPIRED',
+            actorUserId: 'system',
+            actorRole: 'system',
+            at: ctx.now.toISOString(),
+          },
+        ],
       })),
     );
     throw new AgentError('ACTION_EXPIRED');
@@ -432,7 +527,10 @@ export class AgentActionService {
       .transition(action.actionId, from, (a) => ({
         status: 'FAILED',
         failureCode,
-        audit: [...a.audit, { event: 'FAILED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
+        audit: [
+          ...a.audit,
+          { event: 'FAILED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at },
+        ],
       }))
       .catch(() => null); // the original error is what the caller needs to see
   }
@@ -442,10 +540,15 @@ export class AgentActionService {
     if (latest?.status === 'COMPLETED' && latest.result) {
       return { action: latest, result: { ...latest.result, alreadyExecuted: true } };
     }
-    throw new AgentError(latest?.status === 'APPROVED' ? 'ACTION_IN_PROGRESS' : 'ACTION_ALREADY_DECIDED');
+    throw new AgentError(
+      latest?.status === 'APPROVED' ? 'ACTION_IN_PROGRESS' : 'ACTION_ALREADY_DECIDED',
+    );
   }
 }
 
 function isStaleLock(action: AgentActionRecord, now: Date): boolean {
-  return action.approvedAt !== undefined && now.getTime() - new Date(action.approvedAt).getTime() > EXECUTION_LOCK_MS;
+  return (
+    action.approvedAt !== undefined &&
+    now.getTime() - new Date(action.approvedAt).getTime() > EXECUTION_LOCK_MS
+  );
 }

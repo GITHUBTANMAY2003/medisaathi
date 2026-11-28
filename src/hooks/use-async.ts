@@ -8,34 +8,43 @@ type AsyncState<T> = {
   reload: () => void;
 };
 
-/** Runs an async function when `deps` change and tracks loading, error and data. */
+type Result<T> = { key: string; data?: T; error: Error | null };
+
+/**
+ * Runs an async function when `deps` change and tracks loading, error and data.
+ * `deps` must be simple values (strings, numbers, booleans).
+ */
 export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState<Error | null>(null);
-  const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<Result<T> | null>(null);
+  // Identifies the current request; while the stored result is for another key, we are loading.
+  const key = JSON.stringify([...deps, attempt]);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     load()
-      .then((result) => {
-        if (!cancelled) setData(result);
+      .then((data) => {
+        if (!cancelled) setResult({ key, data, error: null });
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err : new Error(String(err)));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setResult({ key, error: err instanceof Error ? err : new Error(String(err)) });
+        }
       });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- callers pass the deps that `load` uses
-  }, [...deps, attempt]);
+    // `key` already covers `deps`; `load` is a new function on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const current = result?.key === key ? result : null;
 
-  return { data, error, loading, reload };
+  return {
+    data: current?.data,
+    error: current?.error ?? null,
+    loading: current === null,
+    reload,
+  };
 }

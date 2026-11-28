@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely-typed JSON in a test/dev double; not app code. */
 /** Shared test helpers. Synthetic data only; no network except a local ephemeral HTTP port. */
 import type { AddressInfo } from 'node:net';
 
@@ -53,7 +54,8 @@ export async function startTestApp(options: AgentModuleOptions = {}): Promise<Te
     baseUrl: `http://127.0.0.1:${port}/api/agent`,
     agent,
     logs,
-    close: () => new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
+    close: () =>
+      new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
   };
 }
 
@@ -65,15 +67,23 @@ export interface PostOptions {
 }
 
 export async function post(baseUrl: string, path: string, options: PostOptions = {}) {
-  const headers: Record<string, string> = { 'content-type': 'application/json', ...options.headers };
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    ...options.headers,
+  };
   if (options.user) {
     headers[MOCK_USER_HEADER] = options.user;
   }
   const response = await fetch(`${baseUrl}${path}`, {
     method: 'POST',
     headers,
-    body: options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+    body:
+      options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
   });
   const text = await response.text();
-  return { status: response.status, headers: response.headers, json: text ? (JSON.parse(text) as any) : undefined };
+  return {
+    status: response.status,
+    headers: response.headers,
+    json: text ? (JSON.parse(text) as any) : undefined,
+  };
 }

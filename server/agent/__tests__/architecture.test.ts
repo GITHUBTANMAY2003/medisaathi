@@ -11,14 +11,28 @@ const ROOT = join(import.meta.dirname, '..');
 
 function tsFiles(dir: string): string[] {
   return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? tsFiles(join(dir, entry.name)) : entry.name.endsWith('.ts') ? [join(dir, entry.name)] : [],
+    entry.isDirectory()
+      ? tsFiles(join(dir, entry.name))
+      : entry.name.endsWith('.ts')
+        ? [join(dir, entry.name)]
+        : [],
   );
 }
 
 const importsOf = (file: string) =>
-  [...readFileSync(join(ROOT, file), 'utf8').matchAll(/(?:import|from)\s+['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+  [...readFileSync(join(ROOT, file), 'utf8').matchAll(/(?:import|from)\s+['"]([^'"]+)['"]/g)].map(
+    (m) => m[1]!,
+  );
 
-const FORBIDDEN = [/firebase/i, /firestore/i, /\/mock\//, /fixtures/, /react-native/, /src\/services/, /mockAgentAuth/];
+const FORBIDDEN = [
+  /firebase/i,
+  /firestore/i,
+  /\/mock\//,
+  /fixtures/,
+  /react-native/,
+  /src\/services/,
+  /mockAgentAuth/,
+];
 
 describe('architecture: adapter-only data access', () => {
   for (const file of [...tsFiles('core'), ...tsFiles('domain')]) {
@@ -36,7 +50,9 @@ describe('architecture: adapter-only data access', () => {
   });
 
   it('approval execution goes ONLY through executeApprovedReminderPlan(), called only by agentActionService', () => {
-    const allSource = ['core', 'domain', 'controllers', 'routes', 'http', 'adapters'].flatMap(tsFiles);
+    const allSource = ['core', 'domain', 'controllers', 'routes', 'http', 'adapters'].flatMap(
+      tsFiles,
+    );
     const code = (f: string) =>
       readFileSync(join(ROOT, f), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -59,12 +75,15 @@ describe('architecture: adapter-only data access', () => {
       }
     }
     const service = readFileSync(join(ROOT, 'core', 'agentActionService.ts'), 'utf8');
-    assert.match(service, /import type \{ AgentActionRepository \} from '\.\.\/persistence\/agentActionRepository'/);
+    assert.match(
+      service,
+      /import type \{ AgentActionRepository \} from '\.\.\/persistence\/agentActionRepository'/,
+    );
   });
 
   it('mock authentication is only wired as a fallback and refuses production', () => {
     const routes = readFileSync(join(ROOT, 'routes', 'agentRoutes.ts'), 'utf8');
-    assert.match(routes, /deps\.authMiddleware \?\? createMockAgentAuth/);
+    assert.match(routes, /deps\.authMiddleware\s*\?\?\s*createMockAgentAuth/);
     const auth = readFileSync(join(ROOT, 'adapters', 'mockAgentAuth.ts'), 'utf8');
     assert.match(auth, /NODE_ENV === 'production'/);
     assert.match(auth, /AGENT_AUTH_MODE !== 'mock'/);
@@ -75,9 +94,15 @@ describe('architecture: adapter-only data access', () => {
       const source = readFileSync(join(ROOT, file), 'utf8');
       assert.ok(!/mock-(patient|caregiver)-/.test(source), `${file} hardcodes a patient id`);
       for (const spec of importsOf(file)) {
-        assert.ok(!spec.includes('adapters/') || spec.endsWith('adapters/agentContextService'), `${file} imports ${spec}`);
+        assert.ok(
+          !spec.includes('adapters/') || spec.endsWith('adapters/agentContextService'),
+          `${file} imports ${spec}`,
+        );
       }
-      assert.ok(!/args\.(userId|patientId|role)/.test(source), `${file} reads identity from model args`);
+      assert.ok(
+        !/args\.(userId|patientId|role)/.test(source),
+        `${file} reads identity from model args`,
+      );
     }
   });
 });

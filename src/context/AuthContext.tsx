@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
  * this provider with Firebase Auth; screens should keep using `useAuth()`.
  */
 
-import { MOCK_CAREGIVER_ID, MOCK_PATIENT_ID } from '@/services/mock/mockUsers';
+import { getDemoUser } from '@/services/demoAuth';
 import type { UserRole } from '@/types';
 
 export type { UserRole };
@@ -19,11 +19,18 @@ export type MockUser = {
 type AuthContextValue = {
   user: MockUser | null;
   role: UserRole | null;
-  /** Placeholder for the caregiver-authentication step (Member 6's authenticateCaregiver()). */
+  /**
+   * True after the caregiver passed the device check (Member 6's authenticateCaregiver()) in
+   * this session. This only unlocks the screen: it is not authorisation. The caregiver must
+   * still be signed in and linked to the patient.
+   */
   caregiverVerified: boolean;
   login: (role: UserRole) => void;
+  /** Signs out and locks the caregiver area. */
   logout: () => void;
   markCaregiverVerified: () => void;
+  /** Locks the caregiver area again, for example after the app was in the background. */
+  lockCaregiverArea: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -34,12 +41,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback((role: UserRole) => {
     setCaregiverVerified(false);
-    // Signs in as one of the fake users in src/services/mock so the mock services return data.
-    setUser(
-      role === 'patient'
-        ? { id: MOCK_PATIENT_ID, name: 'Ramesh Kumar', role }
-        : { id: MOCK_CAREGIVER_ID, name: 'Priya Kumar', role },
-    );
+    // Signs in as a fake demo user so the mock services return data.
+    const { id, name } = getDemoUser(role);
+    setUser({ id, name, role });
   }, []);
 
   const logout = useCallback(() => {
@@ -48,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const markCaregiverVerified = useCallback(() => setCaregiverVerified(true), []);
+  const lockCaregiverArea = useCallback(() => setCaregiverVerified(false), []);
 
   const value = useMemo(
     () => ({
@@ -57,8 +62,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       markCaregiverVerified,
+      lockCaregiverArea,
     }),
-    [user, caregiverVerified, login, logout, markCaregiverVerified],
+    [user, caregiverVerified, login, logout, markCaregiverVerified, lockCaregiverArea],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
