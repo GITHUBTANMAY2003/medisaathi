@@ -1,19 +1,68 @@
+import Constants from 'expo-constants';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text, useTheme } from 'react-native-paper';
 import { WebView } from 'react-native-webview';
 
 import { PlaceholderButton } from '@/components/placeholder-screen';
+import { useAuth } from '@/context/AuthContext';
 
 /**
  * Patient History (Member 1): shows the web History page inside a WebView.
  * On web, history.web.tsx renders the page directly instead.
  */
-const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL;
-const HISTORY_URL = WEB_URL ? `${WEB_URL.replace(/\/+$/, '')}/web/history` : null;
+
+/** Tunnel hosts are served over https without a port; LAN hosts are http with a port. */
+const TUNNEL_HOST_PATTERN = /\.(exp\.direct|on\.expo\.app)$/i;
+
+const HISTORY_URL = getHistoryUrl();
+
+/**
+ * Picks the page the WebView opens.
+ * - Development: the dev server this app is connected to (Constants.expoConfig.hostUri), so the
+ *   URL follows the tunnel/LAN address of each `npx expo start` and never goes stale.
+ * - Preview/production builds: EXPO_PUBLIC_WEB_URL, the hosted web export.
+ * Returns null when neither is available.
+ */
+function getHistoryUrl(): string | null {
+  const base = __DEV__ ? getDevServerBaseUrl() : null;
+  const fallback = process.env.EXPO_PUBLIC_WEB_URL?.trim();
+  const origin = base ?? (fallback ? fallback.replace(/\/+$/, '') : null);
+  return origin ? `${origin}/web/history` : null;
+}
+
+function getDevServerBaseUrl(): string | null {
+  // hostUri looks like "192.168.1.5:8081" (LAN) or "abc-anonymous-8081.exp.direct" (tunnel).
+  const hostUri = Constants.expoConfig?.hostUri?.split('/')[0]?.trim();
+  if (!hostUri) {
+    return null;
+  }
+  const portMatch = hostUri.match(/:(\d+)$/);
+  const host = portMatch ? hostUri.slice(0, -portMatch[0].length) : hostUri;
+  if (TUNNEL_HOST_PATTERN.test(host) || !portMatch) {
+    return `https://${host}`;
+  }
+  return `http://${hostUri}`;
+}
+
+/**
+ * The WebView has no app login, so the signed-in user is handed to the page before it loads
+ * (read by src/components/history/web-history-screen.tsx).
+ * Mock-phase only. When Firebase login lands, Member 4 replaces this with a short-lived
+ * Firebase custom token; never trust a client-supplied id on the backend.
+ */
+function buildInjectedUserScript(user: { id: string; role: string; name: string } | null) {
+  if (!user) {
+    return undefined;
+  }
+  const payload = JSON.stringify({ id: user.id, role: user.role, name: user.name });
+  // `true;` at the end is required by react-native-webview.
+  return `window.__MEDISAATHI_USER__ = ${payload};\ntrue;`;
+}
 
 export default function PatientHistoryScreen() {
   const theme = useTheme();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -22,7 +71,7 @@ export default function PatientHistoryScreen() {
     return (
       <Message
         title="History is not set up"
-        body="EXPO_PUBLIC_WEB_URL is not set. Add it to .env.local (see .env.example) and restart Expo."
+        body="Set EXPO_PUBLIC_WEB_URL to the hosted web URL for preview builds."
       />
     );
   }
@@ -47,6 +96,7 @@ export default function PatientHistoryScreen() {
       <WebView
         key={reloadKey}
         source={{ uri: HISTORY_URL }}
+        injectedJavaScriptBeforeContentLoaded={buildInjectedUserScript(user)}
         style={styles.fill}
         onLoadStart={() => setLoading(true)}
         onLoadEnd={() => setLoading(false)}
