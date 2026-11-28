@@ -1,0 +1,50 @@
+{
+  "name": "medisaathi-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit && tsc -p agent/tsconfig.json",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-medisaathi",
+    "test": "firebase emulators:exec --only auth,firestore --project demo-medisaathi \"vitest run\"",
+    "test:watch": "firebase emulators:exec --only auth,firestore --project demo-medisaathi \"vitest\"",
+    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes",
+    "test:agent": "node --import tsx --test \"agent/__tests__/**/*.test.ts\"",
+    "test:integration": "node --import tsx --test \"src/agentIntegration/__tests__/*.test.ts\"",
+    "test:offline": "npm run test:agent && npm run test:integration",
+    "test:agent:live": "node --env-file-if-exists=agent/.env --import tsx --test agent/__tests__/live/gemini.live.ts",
+    "agent:dev": "node --env-file-if-exists=agent/.env --import tsx agent/dev/devServer.ts"
+  },
+  "dependencies": {
+    "@google/genai": "3.6.1",
+    "cors": "^2.8.6",
+    "dotenv": "^17.0.0",
+    "express": "^5.3.0",
+    "firebase-admin": "^14.5.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.0.0",
+    "@types/supertest": "^6.0.3",
+    "firebase": "^13.4.0",
+    "firebase-tools": "^15.37.0",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "@firebase/util@1.15.3": true,
+    "esbuild@0.28.2": true,
+    "protobufjs@7.6.6": true,
+    "re2@1.27.2": true
+  }
+}

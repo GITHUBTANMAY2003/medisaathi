@@ -1,0 +1,16 @@
+# Secrets: never commit these. The repo is public.
+.env
+.env.*
+!.env.example
+*service-account*.json
+*serviceAccount*.json
+firebase-adminsdk*.json
+*-firebase-adminsdk-*.json
+
+node_modules/
+dist/
+*.log
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/

@@ -1,0 +1,136 @@
+### MediSaathi API walkthrough for the VS Code "REST Client" extension (humao.rest-client).
+### Needs: terminal 1 `npm run emulators`, terminal 2 `npm run dev` (with the 3 emulator lines in server/.env).
+### Click "Send Request" above each ### block, top to bottom.
+
+@api = http://localhost:5000
+@auth = http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake
+@patient = {{patientLogin.response.body.idToken}}
+@caregiver = {{caregiverLogin.response.body.idToken}}
+@medId = {{addMed.response.body.id}}
+
+### 0. Health check (no token)
+GET {{api}}/health
+
+### 1a. Create a patient login in the Auth emulator (gives an idToken)
+# @name patientLogin
+POST {{auth}}
+Content-Type: application/json
+
+{ "email": "asha@example.com", "password": "secret123", "returnSecureToken": true }
+
+### 1b. Create a caregiver login
+# @name caregiverLogin
+POST {{auth}}
+Content-Type: application/json
+
+{ "email": "ravi@example.com", "password": "secret123", "returnSecureToken": true }
+
+### 2. Register the patient
+POST {{api}}/auth/register
+Authorization: Bearer {{patient}}
+Content-Type: application/json
+
+{ "name": "Asha", "role": "patient", "language": "en" }
+
+### 3. Register the caregiver
+POST {{api}}/auth/register
+Authorization: Bearer {{caregiver}}
+Content-Type: application/json
+
+{ "name": "Ravi", "role": "caregiver" }
+
+### 4. Who am I
+GET {{api}}/auth/me
+Authorization: Bearer {{patient}}
+
+### 5. Update name or language (role cannot change)
+PATCH {{api}}/auth/me
+Authorization: Bearer {{patient}}
+Content-Type: application/json
+
+{ "name": "Asha K" }
+
+### 6. Add a medicine (patient)
+# @name addMed
+POST {{api}}/medicines
+Authorization: Bearer {{patient}}
+Content-Type: application/json
+
+{ "name": "Metformin", "dosage": "500 mg", "frequency": "Twice daily", "prescribedTimes": ["08:00", "20:00"], "stock": 10, "instructions": "After food" }
+
+### 7. List my medicines
+GET {{api}}/medicines
+Authorization: Bearer {{patient}}
+
+### 8. Edit a medicine
+PATCH {{api}}/medicines/{{medId}}
+Authorization: Bearer {{patient}}
+Content-Type: application/json
+
+{ "stock": 12 }
+
+### 9. Log a dose as taken (send it twice: stock drops only once)
+POST {{api}}/dose-logs
+Authorization: Bearer {{patient}}
+Content-Type: application/json
+
+{ "medicineId": "{{medId}}", "scheduledTime": "2026-11-28T08:00:00Z", "status": "TAKEN" }
+
+### 10. Dose history (newest first)
+GET {{api}}/dose-logs
+Authorization: Bearer {{patient}}
+
+### 11. Caregiver is NOT linked yet: expect 403
+GET {{api}}/patients/{{patientLogin.response.body.localId}}/medicines
+Authorization: Bearer {{caregiver}}
+
+### 12. Patient creates an invite code
+# @name invite
+POST {{api}}/caregiver/invitations
+Authorization: Bearer {{patient}}
+
+### 13. Caregiver enters the code (link becomes PENDING)
+# @name redeem
+POST {{api}}/caregiver/redeem
+Authorization: Bearer {{caregiver}}
+Content-Type: application/json
+
+{ "code": "{{invite.response.body.code}}" }
+
+### 14. Patient sees the waiting request
+GET {{api}}/caregiver/links
+Authorization: Bearer {{patient}}
+
+### 15. Patient approves
+POST {{api}}/caregiver/links/{{redeem.response.body.id}}/approve
+Authorization: Bearer {{patient}}
+
+### 16. Caregiver now sees the patient list
+GET {{api}}/caregiver/patients
+Authorization: Bearer {{caregiver}}
+
+### 17. Caregiver reads the patient's medicines (200 now)
+GET {{api}}/patients/{{patientLogin.response.body.localId}}/medicines
+Authorization: Bearer {{caregiver}}
+
+### 18. Caregiver reads dose logs
+GET {{api}}/patients/{{patientLogin.response.body.localId}}/dose-logs
+Authorization: Bearer {{caregiver}}
+
+### 19. Caregiver tries to add a medicine: expect 403
+POST {{api}}/medicines
+Authorization: Bearer {{caregiver}}
+Content-Type: application/json
+
+{ "name": "X", "dosage": "1", "frequency": "daily", "prescribedTimes": ["08:00"], "stock": 1 }
+
+### 20. Revoke access (either side)
+POST {{api}}/caregiver/links/{{redeem.response.body.id}}/revoke
+Authorization: Bearer {{patient}}
+
+### 21. Delete the medicine
+DELETE {{api}}/medicines/{{medId}}
+Authorization: Bearer {{patient}}
+
+### 22. No token: expect 401
+GET {{api}}/medicines
