@@ -1,16 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Button, Card, Chip, Divider, Text, useTheme, type MD3Theme } from 'react-native-paper';
 
 import { DataStatus } from '@/components/data-status';
 import { useAuth } from '@/context/AuthContext';
 import { useAsync } from '@/hooks/use-async';
-import { getDemoUser } from '@/services/demoAuth';
+import { getLinkedPatient } from '@/services/caregiverService';
 import { getDoseHistory } from '@/services/doseService';
 import { getMedicines } from '@/services/medicineService';
-import type { DoseLog, DoseStatus, Medicine } from '@/types';
+import type { DoseLog, DoseStatus, Medicine, UserRole } from '@/types';
 
-type FilterOption = 'ALL' | 'TAKEN' | 'NOT_CONFIRMED' | 'SKIPPED';
+type FilterOption = 'ALL' | 'TAKEN' | 'NOT_CONFIRMED' | 'MISSED' | 'SKIPPED';
 
 /**
  * Returns accessible high-contrast colors matching the React Native Paper MD3 theme.
@@ -30,14 +30,56 @@ function getStatusBadgeColors(status: DoseStatus, theme: MD3Theme) {
       label: 'Skipped',
     };
   }
-  // PENDING, MISSED, or any unconfirmed status:
-  // Rule: A dose that has not been confirmed is unconfirmed, NEVER labeled "Missed".
+  if (status === 'MISSED') {
+    // MISSED is set by the backend after the grace period.
+    return {
+      bg: theme.colors.errorContainer,
+      text: theme.colors.onErrorContainer,
+      label: 'Missed',
+    };
+  }
+  // PENDING is unconfirmed, not proof of a miss; MISSED is set by the backend after the
+  // grace period.
   return {
     bg: theme.colors.surfaceVariant,
     text: theme.colors.onSurfaceVariant,
     label: 'Not confirmed',
   };
 }
+
+type PageUser = { id: string; role: UserRole; name?: string };
+
+/**
+ * The user that the app's History WebView (src/app/(patient)/history.tsx) injects before the
+ * page loads. Only read inside that WebView (window.ReactNativeWebView exists), so a normal
+ * browser visitor who is not signed in gets nothing.
+ * Mock-phase only. When Firebase login lands, Member 4 replaces this with a short-lived
+ * Firebase custom token; never trust a client-supplied id on the backend.
+ */
+function readWebViewUser(): PageUser | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const w = window as Window & { ReactNativeWebView?: unknown; __MEDISAATHI_USER__?: unknown };
+  if (!w.ReactNativeWebView) {
+    return null;
+  }
+  const value = w.__MEDISAATHI_USER__ as Partial<PageUser> | undefined;
+  if (
+    !value ||
+    typeof value.id !== 'string' ||
+    !value.id ||
+    (value.role !== 'patient' && value.role !== 'caregiver')
+  ) {
+    return null;
+  }
+  return value as PageUser;
+}
+
+// The injected value is set once before the page loads, so there is nothing to subscribe to.
+const subscribeNever = () => () => {};
+// Server render has no window: return null there so hydration matches, then read it on the client.
+const readNothing = () => null;
 
 function formatScheduledTime(isoString: string): { date: string; time: string } {
   const d = new Date(isoString);
@@ -69,26 +111,45 @@ export function WebHistoryScreen() {
 
   const [activeFilter, setActiveFilter] = useState<FilterOption>('ALL');
 
-  // Security consideration:
-  // /web/history is not login-protected (WebView has no app login session).
-  // In accordance with ANTIGRAVITY_TEAM_RULES.md, do not show real patient records.
-  // We use the permitted synthetic demo user (Ramesh Kumar) for public demonstration.
-  const { user } = useAuth();
-  const demoPatient = getDemoUser('patient');
-  const targetUserId = user?.id ?? demoPatient.id;
-  const targetPatientName = user?.name ?? demoPatient.name;
+  // Signed-in user from useAuth(), like the other caregiver screens. Inside the app's WebView
+  // there is no app login, so fall back to the user the WebView injected. A patient sees their
+  // own history; a caregiver sees their linked patient's. Signed out: nothing is loaded.
+  const { user: authUser } = useAuth();
+  const webViewUser = useSyncExternalStore(subscribeNever, readWebViewUser, readNothing);
+  const user: PageUser | null = authUser ?? webViewUser;
+  const caregiverId = user?.role === 'caregiver' ? user.id : '';
+  const linkedPatient = useAsync(
+    () => (caregiverId ? getLinkedPatient(caregiverId) : Promise.resolve(null)),
+    [caregiverId],
+  );
+  const target =
+    user?.role === 'patient'
+      ? { id: user.id, name: user.name }
+      : linkedPatient.data
+        ? { id: linkedPatient.data.id, name: linkedPatient.data.name }
+        : null;
+  const targetUserId = target?.id ?? '';
 
   // 1. Fetch medicines for drug name lookup
-  const medicines = useAsync(() => getMedicines(targetUserId), [targetUserId]);
+  const medicines = useAsync(
+    () => (targetUserId ? getMedicines(targetUserId) : Promise.resolve([])),
+    [targetUserId],
+  );
 
   // 2. Fetch dose logs for the patient
-  const doses = useAsync(() => getDoseHistory(targetUserId), [targetUserId]);
+  const doses = useAsync(
+    () => (targetUserId ? getDoseHistory(targetUserId) : Promise.resolve([])),
+    [targetUserId],
+  );
 
-  // Refresh data across both streams
+  // Refresh data across all streams
   const handleRefresh = useCallback(() => {
+    if (caregiverId) {
+      linkedPatient.reload();
+    }
     medicines.reload();
     doses.reload();
-  }, [medicines, doses]);
+  }, [caregiverId, linkedPatient, medicines, doses]);
 
   // Lookup map: medicineId -> Medicine
   const medicineMap = useMemo(() => {
@@ -102,6 +163,7 @@ export function WebHistoryScreen() {
   const counts = useMemo(() => {
     let taken = 0;
     let notConfirmed = 0;
+    let missed = 0;
     let skipped = 0;
 
     for (const d of doses.data ?? []) {
@@ -109,7 +171,10 @@ export function WebHistoryScreen() {
         taken += 1;
       } else if (d.status === 'SKIPPED') {
         skipped += 1;
+      } else if (d.status === 'MISSED') {
+        missed += 1;
       } else {
+        // PENDING is unconfirmed, not proof of a miss.
         notConfirmed += 1;
       }
     }
@@ -118,6 +183,7 @@ export function WebHistoryScreen() {
       total: (doses.data ?? []).length,
       taken,
       notConfirmed,
+      missed,
       skipped,
     };
   }, [doses.data]);
@@ -128,14 +194,17 @@ export function WebHistoryScreen() {
     if (activeFilter === 'ALL') return raw;
     if (activeFilter === 'TAKEN') return raw.filter((d) => d.status === 'TAKEN');
     if (activeFilter === 'SKIPPED') return raw.filter((d) => d.status === 'SKIPPED');
+    if (activeFilter === 'MISSED') return raw.filter((d) => d.status === 'MISSED');
     if (activeFilter === 'NOT_CONFIRMED') {
-      return raw.filter((d) => d.status !== 'TAKEN' && d.status !== 'SKIPPED');
+      return raw.filter(
+        (d) => d.status !== 'TAKEN' && d.status !== 'SKIPPED' && d.status !== 'MISSED',
+      );
     }
     return raw;
   }, [doses.data, activeFilter]);
 
-  const isLoading = doses.loading || medicines.loading;
-  const hasError = doses.error || medicines.error;
+  const isLoading = linkedPatient.loading || doses.loading || medicines.loading;
+  const hasError = linkedPatient.error || doses.error || medicines.error;
 
   return (
     <ScrollView
@@ -161,9 +230,11 @@ export function WebHistoryScreen() {
             Refresh
           </Button>
         </View>
-        <Text variant="titleMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-          Patient: {targetPatientName}
-        </Text>
+        {target?.name ? (
+          <Text variant="titleMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+            Patient: {target.name}
+          </Text>
+        ) : null}
       </View>
 
       {/* Security Disclaimer Banner */}
@@ -179,9 +250,8 @@ export function WebHistoryScreen() {
             ℹ️ Synthetic Demo Dose History
           </Text>
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-            This web page is currently unauthenticated and displays fictional demonstration records
-            only. Real patient health records are strictly confidential and require authenticated
-            caregiver or patient credentials.
+            This page displays fictional demonstration records only. Real patient health records are
+            strictly confidential and require authenticated caregiver or patient credentials.
           </Text>
         </Card.Content>
       </Card>
@@ -223,6 +293,17 @@ export function WebHistoryScreen() {
             variant="headlineSmall"
             style={[styles.boldText, { color: theme.colors.onErrorContainer }]}
           >
+            {counts.missed}
+          </Text>
+          <Text variant="labelMedium" style={{ color: theme.colors.onErrorContainer }}>
+            Missed
+          </Text>
+        </View>
+        <View style={[styles.summaryCard, { backgroundColor: theme.colors.errorContainer }]}>
+          <Text
+            variant="headlineSmall"
+            style={[styles.boldText, { color: theme.colors.onErrorContainer }]}
+          >
             {counts.skipped}
           </Text>
           <Text variant="labelMedium" style={{ color: theme.colors.onErrorContainer }}>
@@ -255,6 +336,13 @@ export function WebHistoryScreen() {
           Not confirmed ({counts.notConfirmed})
         </Chip>
         <Chip
+          selected={activeFilter === 'MISSED'}
+          onPress={() => setActiveFilter('MISSED')}
+          style={styles.chip}
+        >
+          Missed ({counts.missed})
+        </Chip>
+        <Chip
           selected={activeFilter === 'SKIPPED'}
           onPress={() => setActiveFilter('SKIPPED')}
           style={styles.chip}
@@ -265,7 +353,13 @@ export function WebHistoryScreen() {
 
       {/* Main Content Area: DataStatus wrapper */}
       <DataStatus label="Dose Logs" loading={isLoading} error={hasError} onRetry={handleRefresh}>
-        {filteredDoses.length === 0 ? (
+        {!target ? (
+          <View style={styles.emptyContainer}>
+            <Text variant="titleMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+              {user ? 'No linked patient yet.' : 'Sign in to see dose history.'}
+            </Text>
+          </View>
+        ) : filteredDoses.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Text variant="titleMedium" style={{ color: theme.colors.onSurfaceVariant }}>
               No doses match the selected filter.

@@ -273,18 +273,26 @@ export default function PatientDetailsScreen() {
                   const medicineName = medicineMap[dose.medicineId]?.name ?? dose.medicineId;
                   const isTaken = dose.status === 'TAKEN';
                   const isSkipped = dose.status === 'SKIPPED';
-                  // Rule: NEVER label unconfirmed doses as Missed
-                  const statusLabel = isTaken ? 'Taken' : isSkipped ? 'Skipped' : 'Not confirmed';
+                  const isMissed = dose.status === 'MISSED';
+                  // PENDING is unconfirmed, not proof of a miss; MISSED is set by the backend
+                  // after the grace period.
+                  const statusLabel = isTaken
+                    ? 'Taken'
+                    : isSkipped
+                      ? 'Skipped'
+                      : isMissed
+                        ? 'Missed'
+                        : 'Not confirmed';
 
                   const badgeColor = isTaken
                     ? theme.colors.primaryContainer
-                    : isSkipped
+                    : isSkipped || isMissed
                       ? theme.colors.errorContainer
                       : theme.colors.surfaceVariant;
 
                   const textColor = isTaken
                     ? theme.colors.onPrimaryContainer
-                    : isSkipped
+                    : isSkipped || isMissed
                       ? theme.colors.onErrorContainer
                       : theme.colors.onSurfaceVariant;
 

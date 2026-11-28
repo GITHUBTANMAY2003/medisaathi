@@ -7,19 +7,21 @@ import type { DoseLog } from '@/types';
 export type DoseSummaryCounts = {
   taken: number;
   notConfirmed: number;
+  missed: number;
   skipped: number;
   total: number;
 };
 
 /**
- * Calculates dose counts adhering strictly to project medical safety rules:
- * - A confirmed taken dose counts as Taken.
- * - An unconfirmed or pending dose counts as Not confirmed (never labeled "Missed").
- * - A skipped dose counts as Skipped.
+ * Counts today's doses by status:
+ * - TAKEN → Taken, SKIPPED → Skipped, PENDING → Not confirmed, MISSED → Missed.
+ * PENDING is unconfirmed, not proof of a miss; MISSED is set by the backend after the
+ * grace period.
  */
 export function calculateTodayDoseCounts(doses: DoseLog[]): DoseSummaryCounts {
   let taken = 0;
   let notConfirmed = 0;
+  let missed = 0;
   let skipped = 0;
 
   for (const dose of doses) {
@@ -27,9 +29,10 @@ export function calculateTodayDoseCounts(doses: DoseLog[]): DoseSummaryCounts {
       taken += 1;
     } else if (dose.status === 'SKIPPED') {
       skipped += 1;
+    } else if (dose.status === 'MISSED') {
+      missed += 1;
     } else {
-      // In MediSaathi's elderly companion design:
-      // A dose without confirmation is "Not confirmed", never labeled "Missed".
+      // PENDING is unconfirmed, not proof of a miss.
       notConfirmed += 1;
     }
   }
@@ -37,6 +40,7 @@ export function calculateTodayDoseCounts(doses: DoseLog[]): DoseSummaryCounts {
   return {
     taken,
     notConfirmed,
+    missed,
     skipped,
     total: doses.length,
   };
@@ -63,6 +67,7 @@ export type TodayDoseSummaryProps = {
  * Reusable Caregiver component displaying today's dose summary counts:
  * - Taken
  * - Not confirmed
+ * - Missed
  * - Skipped
  *
  * Uses React Native Paper MD3 theme colors with high contrast for elderly accessibility.
@@ -127,6 +132,26 @@ export function TodayDoseSummary({ doses }: TodayDoseSummaryProps) {
           </Text>
         </View>
 
+        {/* Missed count (set by the backend after the grace period) */}
+        <View
+          style={[styles.statCard, { backgroundColor: theme.colors.errorContainer }]}
+          accessibilityRole="text"
+          accessibilityLabel={`Missed: ${counts.missed} doses`}
+        >
+          <Text
+            variant="headlineMedium"
+            style={[styles.countText, { color: theme.colors.onErrorContainer }]}
+          >
+            {counts.missed}
+          </Text>
+          <Text
+            variant="labelLarge"
+            style={[styles.labelText, { color: theme.colors.onErrorContainer }]}
+          >
+            Missed
+          </Text>
+        </View>
+
         {/* Skipped count */}
         <View
           style={[styles.statCard, { backgroundColor: theme.colors.errorContainer }]}
@@ -160,10 +185,13 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   statCard: {
-    flex: 1,
+    // Two cards per line so large-text labels still fit on a narrow phone.
+    flexGrow: 1,
+    flexBasis: '45%',
     paddingVertical: 14,
     paddingHorizontal: 8,
     borderRadius: 12,
