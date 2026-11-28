@@ -55,6 +55,14 @@ module.exports = defineConfig([
     },
   },
   {
+    // server/ is its own npm package (own package.json + tsconfig); its deps are not
+    // installed at the root, so module resolution is checked by server's own tsc.
+    files: ['server/**'],
+    rules: {
+      'import/no-unresolved': 'off',
+    },
+  },
+  {
     // Node config files run outside the app.
     files: ['*.config.js'],
     languageOptions: {
