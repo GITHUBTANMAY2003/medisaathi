@@ -28,7 +28,10 @@ export type NextDoseResult =
 export type TodayProgressSummary = {
   total: number;
   taken: number;
-  pending: number;
+  /** PENDING doses whose time has passed (isPastUnconfirmed). Not proof of a miss. */
+  notConfirmed: number;
+  /** PENDING doses still in the future. */
+  upcoming: number;
   missed: number;
   skipped: number;
   completionRatio: number;
@@ -284,14 +287,17 @@ export function getNextScheduledDose(
 /** Computes today's adherence counts safely without division by zero. */
 export function computeTodayProgress(items: readonly TodayDoseItem[]): TodayProgressSummary {
   let taken = 0;
-  let pending = 0;
+  let notConfirmed = 0;
+  let upcoming = 0;
   let missed = 0;
   let skipped = 0;
 
   for (const item of items) {
     if (item.status === 'TAKEN') taken += 1;
-    else if (item.status === 'PENDING') pending += 1;
-    else if (item.status === 'MISSED') missed += 1;
+    else if (item.status === 'PENDING') {
+      if (item.isPastUnconfirmed) notConfirmed += 1;
+      else upcoming += 1;
+    } else if (item.status === 'MISSED') missed += 1;
     else if (item.status === 'SKIPPED') skipped += 1;
   }
 
@@ -299,7 +305,8 @@ export function computeTodayProgress(items: readonly TodayDoseItem[]): TodayProg
   return {
     total,
     taken,
-    pending,
+    notConfirmed,
+    upcoming,
     missed,
     skipped,
     completionRatio: total > 0 ? taken / total : 0,

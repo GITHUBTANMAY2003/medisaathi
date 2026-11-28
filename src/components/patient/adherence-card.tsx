@@ -16,9 +16,19 @@ type AdherenceCardProps = {
 export function AdherenceCard({ progress }: AdherenceCardProps) {
   const theme = useTheme();
   const palette = getDashboardPalette(theme);
-  const { total, taken, pending, missed, skipped, completionRatio } = progress;
+  const { total, taken, notConfirmed, upcoming, missed, skipped, completionRatio } = progress;
   const fillPercent = `${Math.round(completionRatio * 100)}%` as const;
   const summaryLine = total > 0 ? `${taken} of ${total} taken` : 'No doses scheduled today';
+  // Screen-reader text matches the chips shown below (only non-zero groups besides Taken).
+  const breakdown = [
+    notConfirmed > 0 ? `${notConfirmed} not confirmed` : null,
+    upcoming > 0 ? `${upcoming} upcoming` : null,
+    missed > 0 ? `${missed} missed` : null,
+    skipped > 0 ? `${skipped} skipped` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const spokenSummary = breakdown ? `${summaryLine}, ${breakdown}` : summaryLine;
 
   return (
     <View
@@ -47,12 +57,12 @@ export function AdherenceCard({ progress }: AdherenceCardProps) {
         style={[styles.track, { backgroundColor: palette.progressTrack }]}
         accessible
         accessibilityRole="progressbar"
-        accessibilityLabel={`Today's progress: ${summaryLine}`}
+        accessibilityLabel={`Today's progress: ${spokenSummary}`}
         accessibilityValue={{
           min: 0,
           max: Math.max(total, 1),
           now: taken,
-          text: summaryLine,
+          text: spokenSummary,
         }}
       >
         <View
@@ -91,28 +101,55 @@ export function AdherenceCard({ progress }: AdherenceCardProps) {
             </Text>
           </View>
 
-          <View
-            style={[
-              styles.statChip,
-              {
-                backgroundColor: palette.statusPending.background,
-                borderColor: palette.statusPending.border,
-              },
-            ]}
-          >
-            <Clock
-              size={18}
-              color={palette.statusPending.foreground}
-              strokeWidth={2.1}
-              {...DECORATIVE_A11Y_PROPS}
-            />
-            <Text
-              variant="bodyMedium"
-              style={[styles.statText, { color: palette.statusPending.foreground }]}
+          {notConfirmed > 0 ? (
+            <View
+              style={[
+                styles.statChip,
+                {
+                  backgroundColor: palette.statusUnconfirmed.background,
+                  borderColor: palette.statusUnconfirmed.border,
+                },
+              ]}
             >
-              {pending} Pending
-            </Text>
-          </View>
+              <Clock
+                size={18}
+                color={palette.statusUnconfirmed.foreground}
+                strokeWidth={2.1}
+                {...DECORATIVE_A11Y_PROPS}
+              />
+              <Text
+                variant="bodyMedium"
+                style={[styles.statText, { color: palette.statusUnconfirmed.foreground }]}
+              >
+                {notConfirmed} Not confirmed
+              </Text>
+            </View>
+          ) : null}
+
+          {upcoming > 0 ? (
+            <View
+              style={[
+                styles.statChip,
+                {
+                  backgroundColor: palette.statusPending.background,
+                  borderColor: palette.statusPending.border,
+                },
+              ]}
+            >
+              <Clock
+                size={18}
+                color={palette.statusPending.foreground}
+                strokeWidth={2.1}
+                {...DECORATIVE_A11Y_PROPS}
+              />
+              <Text
+                variant="bodyMedium"
+                style={[styles.statText, { color: palette.statusPending.foreground }]}
+              >
+                {upcoming} Upcoming
+              </Text>
+            </View>
+          ) : null}
 
           {missed > 0 ? (
             <View

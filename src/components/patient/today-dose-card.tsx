@@ -41,8 +41,8 @@ function getStatusDisplay(item: TodayDoseItem, palette: DashboardPalette): Statu
     case 'PENDING':
       if (item.isPastUnconfirmed) {
         return {
-          label: 'Pending',
-          helper: 'Unconfirmed · past time',
+          label: 'Not confirmed',
+          helper: 'Time passed · not confirmed yet',
           Icon: Clock,
           colors: palette.statusUnconfirmed,
         };
