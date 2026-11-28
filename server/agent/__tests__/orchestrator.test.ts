@@ -70,7 +70,7 @@ describe('tool-using agent: data retrieval', () => {
       calls: [{ tool: 'get_my_medicines', outcome: 'OK', resultCount: 4 }],
     });
     const [result] = lastToolResults(llm.requests[1]);
-    const meds = result!.response.medicines as Array<Record<string, unknown>>;
+    const meds = result!.response.medicines as Record<string, unknown>[];
     assert.deepEqual(Object.keys(meds.find((m) => m.medicineId === 'med-1')!).sort(), [
       'dosage',
       'frequency',
@@ -98,7 +98,7 @@ describe('tool-using agent: data retrieval', () => {
       'Her medicines?',
     );
     const names = (
-      lastToolResults(llm.requests[1])[0]!.response.medicines as Array<{ name: string }>
+      lastToolResults(llm.requests[1])[0]!.response.medicines as { name: string }[]
     ).map((m) => m.name);
     assert.deepEqual(names.sort(), ['Calcium with Vitamin D3', 'Levothyroxine', 'Losartan']);
     assert.equal(response.toolActivity.calls[0]!.outcome, 'OK');
@@ -134,11 +134,11 @@ describe('tool-using agent: data retrieval', () => {
       ctxFor(MOCK_IDENTITIES.patient),
       'What is my schedule today?',
     );
-    const doses = lastToolResults(llm.requests[1])[0]!.response.doses as Array<{
+    const doses = lastToolResults(llm.requests[1])[0]!.response.doses as {
       time: string;
       medicineName: string;
       status: string;
-    }>;
+    }[];
     assert.deepEqual(
       doses.map((d) => `${d.time} ${d.medicineName} ${d.status}`),
       [

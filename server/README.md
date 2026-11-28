@@ -47,7 +47,7 @@ The dose-log query needs the composite index in `firestore.indexes.json` (userId
 | `caregiverInvites/{code}` | backend only | nobody (Admin SDK only) |
 | `carePlans/{id}` (userId, ...) | backend only (Member 5) | owner, approved caregiver |
 
-Shared TypeScript types: `../src/types/medisaathi.ts` (used by both the app and the backend).
+Shared TypeScript types: `src/shared/types.ts` (backend only; the app uses `../src/types/index.ts`).
 
 ## API
 
@@ -94,7 +94,7 @@ Use `requireProfile` (already applied to `/agent`) to get `req.profile = { uid, 
 
 ## Assumptions to confirm with the team
 
-1. Dose statuses: `PENDING | TAKEN | MISSED | SKIPPED | SNOOZED` (in `src/types/medisaathi.ts`).
+1. Dose statuses: `PENDING | TAKEN | MISSED | SKIPPED` (in `src/shared/types.ts`).
 2. `carePlans` only needs `userId` and `createdAt`; Member 5 can add fields.
 3. The app writes dose logs through `POST /dose-logs`, not straight to Firestore.
 4. Rate limiting is in memory (one server process), which is fine for the demo.

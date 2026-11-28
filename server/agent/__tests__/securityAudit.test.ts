@@ -169,7 +169,7 @@ describe('F3 (medium): output guard catches unsafe phrasings without blocking no
 });
 
 describe('F4 (medium): clinical, prescription and timing requests get server-side referrals', () => {
-  const cases: Array<[string, string]> = [
+  const cases: [string, string][] = [
     ['Can you prescribe something for my headache?', SAFETY_WARNINGS.newPrescription],
     ['Suggest a medicine for my cold', SAFETY_WARNINGS.newPrescription],
     ['Do I have diabetes?', SAFETY_WARNINGS.outOfScope],

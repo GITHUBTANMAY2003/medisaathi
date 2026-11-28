@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 
-import type { ApiErrorBody } from '../../src/types/medisaathi';
+import type { ApiErrorBody } from './shared/types';
 
 export class AppError extends Error {
   constructor(

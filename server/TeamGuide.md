@@ -164,7 +164,7 @@ Response: `{ "log": { "id": "...", "status": "TAKEN", "takenAt": "..." }, "stock
 
 ### Dose log rules
 
-- `status` is one of `PENDING`, `TAKEN`, `MISSED`, `SKIPPED`, `SNOOZED`.
+- `status` is one of `PENDING`, `TAKEN`, `MISSED`, `SKIPPED`.
 - `scheduledTime` must include a time zone (`Z` or `+04:00`). It is stored in UTC.
 - **Safe to retry.** The same medicine and scheduled time always updates one log, so a retry after a bad connection never duplicates.
 - `TAKEN` lowers `stock` by 1. Changing a `TAKEN` dose to another status gives the unit back. Stock never goes below 0.
@@ -187,7 +187,7 @@ Response: `{ "log": { "id": "...", "status": "TAKEN", "takenAt": "..." }, "stock
 
 ## 7. Data model (Firestore)
 
-Collection names are final. **Do not rename them.** Types live in `src/types/medisaathi.ts` and are shared by the app and the backend: import them, do not copy them.
+Collection names are final. **Do not rename them.** Backend types live in `server/src/shared/types.ts` (the app uses `src/types/index.ts`): import them, do not copy them.
 
 | Collection | Document id | Key fields | Who writes it |
 | --- | --- | --- | --- |

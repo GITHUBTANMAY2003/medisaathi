@@ -31,7 +31,7 @@ class RecordingLlm implements LlmClient {
     return this.inner.generate(request);
   }
   /** Function responses the model received, by tool name. */
-  toolResponses(name: string): Array<Record<string, unknown>> {
+  toolResponses(name: string): Record<string, unknown>[] {
     return this.requests.flatMap((r) =>
       r.messages.flatMap((m) =>
         m.role === 'tool' ? m.results.filter((x) => x.name === name).map((x) => x.response) : [],
@@ -314,7 +314,7 @@ describe('Workflow 2: caregiver adherence summary', () => {
   it('incorrect patient scope (pending link, revoked link, other patient) → 403 PATIENT_NOT_LINKED', async () => {
     const t = await app();
     try {
-      const cases: Array<[string, string]> = [
+      const cases: [string, string][] = [
         [MOCK_IDENTITIES.caregiver, FIXTURE_IDS.patientLakshmi], // PENDING link
         [FIXTURE_IDS.caregiverArjun, FIXTURE_IDS.patientRamesh], // REVOKED link
         [FIXTURE_IDS.caregiverArjun, FIXTURE_IDS.patientGopal], // never linked
@@ -378,9 +378,7 @@ describe('Workflow 3: refill alert', () => {
       const res = ok(
         await post(t.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: REFILL_QUESTION }),
       );
-      const items = t.llm.toolResponses('get_refill_status')[0]!.items as Array<
-        Record<string, unknown>
-      >;
+      const items = t.llm.toolResponses('get_refill_status')[0]!.items as Record<string, unknown>[];
       assert.deepEqual(items, [
         { medicineName: 'Above', stock: 30, refillThreshold: 10, state: 'OK' },
         { medicineName: 'Below', stock: 3, refillThreshold: 10, state: 'LOW' },

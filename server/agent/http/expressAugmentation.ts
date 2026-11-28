@@ -7,7 +7,6 @@
 import type { AuthContext } from '../core/agent.types';
 
 declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       user?: AuthContext;

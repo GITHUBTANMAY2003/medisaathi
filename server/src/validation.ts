@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { DOSE_STATUSES, USER_ROLES } from '../../src/types/medisaathi';
+import { DOSE_STATUSES, USER_ROLES } from './shared/types';
 import { validation } from './errors';
 
 /** Parse untrusted input or throw a 422 VALIDATION_ERROR. */

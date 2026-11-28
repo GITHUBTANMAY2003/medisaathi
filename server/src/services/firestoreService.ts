@@ -20,7 +20,7 @@ import {
   type UserProfile,
   type UserRole,
   type WithId,
-} from '../../../src/types/medisaathi';
+} from '../shared/types';
 import { AppError, conflict, forbidden, notFound } from '../errors';
 import { firestore } from './firebaseAdmin';
 

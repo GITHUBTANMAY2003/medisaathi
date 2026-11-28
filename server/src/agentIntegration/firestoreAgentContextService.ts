@@ -35,7 +35,8 @@ import type {
   DoseLog as StoredDoseLog,
   Medicine as StoredMedicine,
   WithId,
-} from '../../../src/types/medisaathi';
+} from '../shared/types';
+import { DOSE_STATUSES } from '../shared/types';
 import {
   carePlanIdFor,
   getCarePlan,
@@ -106,14 +107,18 @@ export function toAgentMedicine(doc: WithId<StoredMedicine>): Medicine {
   };
 }
 
-/** Stored dose log -> the agent's read model. SNOOZED is not a confirmation, so it counts as PENDING. */
+/**
+ * Stored dose log -> the agent's read model. A status outside DOSE_STATUSES (for example an old
+ * SNOOZED log written before SNOOZED was removed) is not a confirmation, so it counts as PENDING.
+ */
 export function toAgentDoseLog(doc: WithId<StoredDoseLog>): DoseLog {
+  const known = (DOSE_STATUSES as readonly string[]).includes(doc.status);
   return {
     id: doc.id,
     userId: doc.userId,
     medicineId: doc.medicineId,
     scheduledTime: doc.scheduledTime,
-    status: doc.status === 'SNOOZED' ? 'PENDING' : doc.status,
+    status: known ? doc.status : 'PENDING',
     ...(doc.status === 'TAKEN' && doc.takenAt ? { takenAt: doc.takenAt } : {}),
   };
 }

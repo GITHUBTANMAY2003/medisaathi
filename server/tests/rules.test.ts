@@ -20,7 +20,7 @@ import {
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
-import { linkIdFor } from '../../src/types/medisaathi';
+import { linkIdFor } from '../src/shared/types';
 
 /**
  * These tests use the CLIENT SDK against the emulator with the real firestore.rules, the same

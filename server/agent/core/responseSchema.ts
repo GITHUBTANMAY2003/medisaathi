@@ -234,7 +234,7 @@ export const ErrorResponseSchema = z.strictObject({
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 /** Turns zod issues into safe details (paths and messages only — never the submitted values). */
-export function toIssueDetails(error: z.ZodError): Array<{ path: string; issue: string }> {
+export function toIssueDetails(error: z.ZodError): { path: string; issue: string }[] {
   return error.issues.slice(0, 10).map((issue) => ({
     path: issue.path.map(String).join('.') || '(body)',
     issue: issue.message,

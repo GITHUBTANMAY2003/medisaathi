@@ -81,14 +81,14 @@ function describe(results: ToolResults): string {
     if (res.error) {
       lines.push('I could not read that information right now.');
     } else if (r.name === 'get_my_medicines') {
-      const meds = (res.medicines ?? []) as Array<Record<string, any>>;
+      const meds = (res.medicines ?? []) as Record<string, any>[];
       lines.push(
         meds.length === 0
           ? 'There are no active medicines saved yet.'
           : `Saved medicines: ${meds.map((m) => `${m.name} ${m.dosage} at ${(m.prescribedTimes ?? []).join(', ')}`).join('; ')}.`,
       );
     } else if (r.name === 'get_today_schedule') {
-      const doses = (res.doses ?? []) as Array<Record<string, any>>;
+      const doses = (res.doses ?? []) as Record<string, any>[];
       lines.push(
         doses.length === 0
           ? 'There are no doses scheduled today.'
@@ -101,7 +101,7 @@ function describe(results: ToolResults): string {
           `recorded missed ${c.recordedMissed ?? 0}, not yet confirmed ${c.unconfirmed ?? 0}, upcoming ${c.upcoming ?? 0}.`,
       );
     } else if (r.name === 'get_refill_status') {
-      const items = (res.items ?? []) as Array<Record<string, any>>;
+      const items = (res.items ?? []) as Record<string, any>[];
       lines.push(
         items.length === 0
           ? 'There are no active medicines to check.'
@@ -132,7 +132,7 @@ export class DemoLlmClient implements LlmClient {
     if (last.role === 'tool') {
       const wantsReminders = /remind|alarm|notif|set up|setup/.test(text);
       const meds = last.results.find((r) => r.name === 'get_my_medicines')?.response.medicines as
-        Array<{ medicineId: string }> | undefined;
+        { medicineId: string }[] | undefined;
       if (wantsReminders && meds && meds.length > 0) {
         return {
           text: '',

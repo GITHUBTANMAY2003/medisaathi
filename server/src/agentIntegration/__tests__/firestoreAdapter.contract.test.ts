@@ -16,6 +16,7 @@ import {
   toAgentDoseLog,
   toAgentMedicine,
 } from '../firestoreAgentContextService';
+import type { DoseStatus } from '../../shared/types';
 import { createFakeDataSource } from './fakeDataSource';
 
 const quiet = () => {};
@@ -84,13 +85,14 @@ describe('FirestoreAgentContextService mapping and writes', () => {
     assert.equal(med.stock, 10);
   });
 
-  it('SNOOZED dose logs count as PENDING (not confirmed), never as taken or missed', () => {
+  it('unknown or legacy statuses (old SNOOZED logs) count as PENDING, never as taken or missed', () => {
     const log = toAgentDoseLog({
       id: 'l1',
       userId: 'p1',
       medicineId: 'm1',
       scheduledTime: '2026-11-28T02:30:00.000Z',
-      status: 'SNOOZED',
+      // Written before SNOOZED was removed from DOSE_STATUSES; the type no longer allows it.
+      status: 'SNOOZED' as unknown as DoseStatus,
     });
     assert.equal(log.status, 'PENDING');
   });

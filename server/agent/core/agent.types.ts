@@ -81,7 +81,7 @@ export interface AdherenceSummary {
   statusTotals: StatusTotals;
   /** taken / (taken + skipped + recordedMissed + unconfirmed); null when nothing was due. */
   confirmedRate: number | null;
-  perMedicine: Array<{ medicineId: string; medicineName: string; counts: AdherenceCounts }>;
+  perMedicine: { medicineId: string; medicineName: string; counts: AdherenceCounts }[];
 }
 
 export interface StatusTotals {
@@ -132,7 +132,7 @@ export interface ApprovedReminderPlan {
   timeZone: string;
   approvedByUserId: string;
   approvedByRole: UserRole;
-  items: Array<{ medicineId: string; times: string[] }>;
+  items: { medicineId: string; times: string[] }[];
 }
 
 export interface ReminderPlanExecutionResult {
@@ -141,7 +141,7 @@ export interface ReminderPlanExecutionResult {
   /** True when someone other than the patient approved: the patient's device must sync the plan. */
   requiresPatientDeviceSync: boolean;
   /** The device schedules these with Member 6's scheduleMedicineReminder(). */
-  reminders: Array<{ medicineId: string; medicineName: string; times: string[] }>;
+  reminders: { medicineId: string; medicineName: string; times: string[] }[];
 }
 
 // ─── Agent actions ───────────────────────────────────────────────────────────
@@ -233,12 +233,12 @@ export interface ChatSummary {
     confirmedRate: number | null;
   };
   refill?: {
-    needsAttention: Array<{
+    needsAttention: {
       medicineName: string;
       state: RefillState;
       stock?: number;
       refillThreshold?: number;
-    }>;
+    }[];
   };
 }
 
@@ -254,7 +254,7 @@ export type ToolCallOutcome =
 export interface ToolActivity {
   modelRounds: number;
   toolCalls: number;
-  calls: Array<{ tool: string; outcome: ToolCallOutcome; resultCount?: number }>;
+  calls: { tool: string; outcome: ToolCallOutcome; resultCount?: number }[];
 }
 
 export interface AgentChatResponse {

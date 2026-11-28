@@ -94,7 +94,7 @@ describe('agent REST API', () => {
   });
 
   describe('invalid chat requests → 400', () => {
-    const cases: Array<[string, unknown]> = [
+    const cases: [string, unknown][] = [
       ['empty message', { message: '   ' }],
       ['missing message', {}],
       ['too long', { message: 'x'.repeat(1001) }],

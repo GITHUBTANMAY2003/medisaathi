@@ -120,7 +120,7 @@ describe('caregiver relationship validation', () => {
     assert.equal(meds.length, 4);
   });
 
-  const denied: Array<[string, string, string]> = [
+  const denied: [string, string, string][] = [
     ['PENDING link', MOCK_IDENTITIES.caregiver, FIXTURE_IDS.patientLakshmi],
     ['REVOKED link', FIXTURE_IDS.caregiverArjun, FIXTURE_IDS.patientRamesh],
     ['no link at all', MOCK_IDENTITIES.unlinkedCaregiver, FIXTURE_IDS.patientRamesh],

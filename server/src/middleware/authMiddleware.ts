@@ -1,6 +1,6 @@
 import type { Request, RequestHandler } from 'express';
 
-import type { UserRole } from '../../../src/types/medisaathi';
+import type { UserRole } from '../shared/types';
 import { forbidden, unauthenticated } from '../errors';
 import { adminAuth } from '../services/firebaseAdmin';
 import { getUserProfile } from '../services/firestoreService';
@@ -17,7 +17,6 @@ export interface CallerProfile {
 }
 
 declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       /** Set by requireAuth: the identity proven by a valid Firebase ID token. */

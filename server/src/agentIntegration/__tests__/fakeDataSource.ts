@@ -4,7 +4,7 @@
  * HTTP tests without the Firebase emulator. The real functions are covered by tests/api.test.ts.
  */
 import { buildFixtureDoseLogs, fixtureMedicines } from '../../../agent/adapters/mock/fixtures';
-import type { CarePlan, DoseLog, Medicine, WithId } from '../../../../src/types/medisaathi';
+import type { CarePlan, DoseLog, Medicine, WithId } from '../../shared/types';
 import type { AgentDataSource } from '../firestoreAgentContextService';
 
 export interface FakeDataSource extends AgentDataSource {

@@ -75,7 +75,7 @@ export interface LlmClient {
 /** The subset of the SDK we call; injectable so unit tests never hit the network. */
 export interface GeminiModelsApi {
   generateContent(params: Parameters<GoogleGenAI['models']['generateContent']>[0]): Promise<{
-    candidates?: Array<{ content?: Content; finishReason?: string }>;
+    candidates?: { content?: Content; finishReason?: string }[];
     promptFeedback?: { blockReason?: string };
   }>;
 }

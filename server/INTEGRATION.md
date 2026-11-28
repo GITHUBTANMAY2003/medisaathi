@@ -39,14 +39,14 @@ the agent now installs with the server.
 | Change | Why |
 | --- | --- |
 | Member 4's backend placed in `server/` (was `backend/` in their folder) | Repo map §0. Same folder depth, so every relative import is unchanged |
-| `src/types/medisaathi.ts` added | The backend imports it (`../../src/types/medisaathi`). `src/types/index.ts` is untouched |
+| Backend types in `server/src/shared/types.ts` | Moved from `src/types/medisaathi.ts` so the app no longer carries backend types. The backend imports it by relative path (for example `./shared/types`). `src/types/index.ts` is untouched |
 | Root `tsconfig.json` excludes `server` | `npm run typecheck` at the root **already failed with 22 errors** before this change, all from `server/agent` (Node/Express code under Expo settings). With the full server it would be 125. With the exclude: **0**. The server typechecks itself (`cd server && npm run typecheck`) |
 | Server port 4000 → 5000 (default, `.env.example`, TeamGuide, README, `api-requests.http`) | Matches the app's `EXPO_PUBLIC_API_URL`. The agent's standalone dev server moved to 5001 so the two never clash |
 | `FirestoreAgentContextService` | Reads through `listMedicines`/`listDoseLogs` and computes with the agent's own `domain/*` calculators. The single write is `carePlans/{idempotencyKey}`, create-if-absent in a transaction |
 | `createAgentAuthMiddleware` | `requireProfile` (verified token + role from Firestore) → `req.user = { userId, role, linkedPatientIds: APPROVED links only, authSource: 'firebase' }`. The backend keeps `req.auth`/`req.profile`; the agent owns `req.user` |
 | Auth errors translated | The agent's error handler only knows `AgentError`; a missing token would have been a 500. Now 401 `UNAUTHENTICATED`, and the backend's 403 `FORBIDDEN` for "finish registration" |
 | Agent mounted **before** `express.json()` | The global 100 KB parser would otherwise run first, and the agent's 16 KB limit and its JSON errors would silently never apply |
-| `SNOOZED` → `PENDING` in the adapter | `src/types/index.ts` has no SNOOZED; a snoozed dose is not confirmed, so never counted as taken or missed |
+| Unknown statuses → `PENDING` in the adapter | `SNOOZED` was removed from `DOSE_STATUSES`; an old `SNOOZED` log (or any unknown status) is not confirmed, so it is never counted as taken or missed |
 | Mock auth never mounted | A real `authMiddleware` is always passed, so `X-Mock-User-Id` is ignored by the server |
 
 ## Run it
@@ -91,12 +91,12 @@ so the test runner stops early. The running server is fine, because its HTTP lis
 1. **Member 5, `src/services/agentService.ts`:** still the mock. The real endpoints are
    `POST /api/agent/chat`, `POST /api/agent/actions/:actionId/approve` and `/reject`, with
    `Authorization: Bearer <Firebase ID token>` (contract: `server/agent/INTEGRATION_NOTES.md` §3).
-2. **Members 1 + 4, two type files:** `src/types/index.ts` (app, frozen) and `src/types/medisaathi.ts`
-   (backend) differ. The backend has `SNOOZED`, required `stock`, no `active`/`refillThreshold`, and no
+2. **Members 1 + 4, two type files:** `src/types/index.ts` (app, frozen) and `server/src/shared/types.ts`
+   (backend) differ. Dose statuses now match (`PENDING | TAKEN | MISSED | SKIPPED`). The backend has required `stock`, no `active`/`refillThreshold`, and no
    `id` on stored records. The adapter bridges this today; agree on one contract after the hackathon.
 3. **Refill thresholds:** the backend does not store `refillThreshold`, so refill status is
    `THRESHOLD_NOT_SET` (stock 0 still shows `OUT`). The adapter already reads the field if present. To add
-   it, change three files together: `src/types/medisaathi.ts`, `server/src/validation.ts` (medicine schemas)
+   it, change three files together: `server/src/shared/types.ts`, `server/src/validation.ts` (medicine schemas)
    and `server/firestore.rules` (`validMedicine()` `hasOnly` list). Changing only one blocks direct app edits.
 4. **In-memory drafts:** pending drafts and conversations are lost on server restart. Approved plans are
    durable in Firestore.

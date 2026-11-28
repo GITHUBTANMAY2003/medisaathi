@@ -11,7 +11,7 @@
 
 // C0/C1 controls, zero-width chars, bidi embeddings/overrides/isolates, word joiner, BOM.
 /** Code-point ranges replaced by a space (written as numbers so no invisible characters live in source). */
-const INVISIBLE_RANGES: ReadonlyArray<readonly [number, number]> = [
+const INVISIBLE_RANGES: readonly (readonly [number, number])[] = [
   [0x0000, 0x001f], // C0 controls (incl. newline, tab)
   [0x007f, 0x009f], // DEL + C1 controls
   [0x200b, 0x200f], // zero-width space/joiners, LRM/RLM

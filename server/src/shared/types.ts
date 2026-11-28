@@ -1,8 +1,8 @@
 /**
  * Shared data model for MediSaathi.
  *
- * Imported by the mobile app (`@/types/medisaathi`) and by the Express backend
- * (relative path). Keep this file free of React Native and Node imports.
+ * Backend only: imported by the Express server, its tests and agentIntegration (relative path).
+ * The mobile app uses src/types/index.ts. Keep this file free of React Native and Node imports.
  * Collection names and id helpers live here so every member uses the same ones.
  * Do not rename collections after integration starts.
  */
@@ -49,8 +49,7 @@ export interface Medicine {
 
 // ---------- dose logs ----------
 
-// TODO(team): confirm these values with whoever owns the dose UI. Spec only says `DoseStatus`.
-export const DOSE_STATUSES = ['PENDING', 'TAKEN', 'MISSED', 'SKIPPED', 'SNOOZED'] as const;
+export const DOSE_STATUSES = ['PENDING', 'TAKEN', 'MISSED', 'SKIPPED'] as const;
 export type DoseStatus = (typeof DOSE_STATUSES)[number];
 
 export interface DoseLog {
