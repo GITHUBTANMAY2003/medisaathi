@@ -1,4 +1,8 @@
+> **Rulebook wins:** `ANTIGRAVITY_TEAM_RULES.md` in the repository root is the team's final rulebook. Wherever this handbook and that file differ, follow `ANTIGRAVITY_TEAM_RULES.md`.
+>
 > **Note:** our Expo Router root is `src/app/`. Wherever this handbook says `app/`, use `src/app/`. Never commit with Claude/AI co-author lines; humans commit.
+>
+> **Code locations:** types live in `src/types`, services in `src/services` (mock data in `src/services/mock`). Wherever this handbook says `types/` or `services/`, use these.
 
 MediSaathi — Complete team development handbook for all 7 members
 The biggest risk in your hackathon is not writing the code. It is integrating seven different people's code into one Android application without breaking the working features.
