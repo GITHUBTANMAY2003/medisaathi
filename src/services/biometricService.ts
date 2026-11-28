@@ -33,9 +33,11 @@ export type BiometricAvailability = {
   reason?: string;
 };
 
+const NOT_SET_UP_MESSAGE = 'Set up a fingerprint or screen lock on this phone.';
+const NOT_SET_UP_DETAIL = `Fingerprint or screen lock is not set up. ${NOT_SET_UP_MESSAGE}`;
+
 const BIOMETRIC_ERROR_MESSAGES: Record<LocalAuthenticationError, string> = {
-  not_enrolled:
-    'No fingerprint or face unlock is enrolled on this device. Set up biometrics in device settings or use your caregiver account fallback.',
+  not_enrolled: NOT_SET_UP_MESSAGE,
   user_cancel: 'Biometric verification was cancelled.',
   app_cancel: 'Biometric verification was cancelled by the app.',
   system_cancel: 'Biometric verification was interrupted by the system. Please try again.',
@@ -47,7 +49,7 @@ const BIOMETRIC_ERROR_MESSAGES: Record<LocalAuthenticationError, string> = {
   unable_to_process: 'Could not read your biometric input. Please try again.',
   user_fallback: 'Switched to fallback authentication.',
   invalid_context: 'Biometric prompt could not be displayed right now. Please try again.',
-  passcode_not_set: 'Set a device screen lock (PIN, pattern, or biometrics) in settings first.',
+  passcode_not_set: NOT_SET_UP_MESSAGE,
   authentication_failed: 'Biometric verification did not match. Please try again.',
   unknown: 'Biometric verification failed. Please try again.',
 };
@@ -91,8 +93,9 @@ function formatError(error: unknown, fallback: string): string {
 }
 
 /**
- * Checks device biometric capability, distinguishing between unavailable hardware,
- * hardware present without enrolled biometrics, and ready-to-use biometrics.
+ * Checks device authentication capability via getEnrolledLevelAsync().
+ * Reports available: true whenever biometrics OR a device screen lock (PIN/pattern/password,
+ * SecurityLevel.SECRET) is configured, and distinguishes NONE vs SECRET vs BIOMETRIC.
  */
 export async function isBiometricAvailable(): Promise<BiometricAvailability> {
   if (Platform.OS === 'web') {
@@ -108,40 +111,28 @@ export async function isBiometricAvailable(): Promise<BiometricAvailability> {
   }
 
   try {
-    const hardwareAvailable = await LocalAuthentication.hasHardwareAsync();
-    if (!hardwareAvailable) {
-      return {
-        available: false,
-        hardwareAvailable: false,
-        enrolled: false,
-        authenticationTypes: [],
-        securityLevel: LocalAuthentication.SecurityLevel.NONE,
-        reason:
-          'This device does not have biometric hardware. Use your caregiver account fallback instead.',
-      };
-    }
-
-    const [enrolled, securityLevel, authenticationTypes] = await Promise.all([
-      LocalAuthentication.isEnrolledAsync(),
+    const [hardwareAvailable, securityLevel, enrolled, authenticationTypes] = await Promise.all([
+      LocalAuthentication.hasHardwareAsync(),
       LocalAuthentication.getEnrolledLevelAsync(),
+      LocalAuthentication.isEnrolledAsync(),
       LocalAuthentication.supportedAuthenticationTypesAsync(),
     ]);
 
-    if (!enrolled) {
+    if (securityLevel === LocalAuthentication.SecurityLevel.NONE) {
       return {
         available: false,
-        hardwareAvailable: true,
+        hardwareAvailable,
         enrolled: false,
         authenticationTypes,
         securityLevel,
-        reason: BIOMETRIC_ERROR_MESSAGES.not_enrolled,
+        reason: NOT_SET_UP_DETAIL,
       };
     }
 
     return {
       available: true,
-      hardwareAvailable: true,
-      enrolled: true,
+      hardwareAvailable,
+      enrolled,
       authenticationTypes,
       securityLevel,
     };
@@ -158,27 +149,35 @@ export async function isBiometricAvailable(): Promise<BiometricAvailability> {
 }
 
 /**
- * Owner: Member 6. Checks hardware and enrolment, then invokes Android's native
- * biometric prompt. Returns a temporary local result; never stores fingerprints
- * or treats biometric success as proof of caregiver-patient authorization.
+ * Owner: Member 6. Uses getEnrolledLevelAsync() to verify a fingerprint, face unlock,
+ * or device PIN/pattern/password is set, then calls authenticateAsync with
+ * disableDeviceFallback: false. Returns 'not_enrolled' only when level is SecurityLevel.NONE.
+ * Never stores biometric data and never treats success as proof of caregiver authorization.
  */
 export async function authenticateCaregiver(
   options: LocalAuthenticationOptions = {},
 ): Promise<BiometricResult> {
-  const availability = await isBiometricAvailable();
-  if (!availability.available) {
-    const outcome: BiometricOutcome = availability.hardwareAvailable
-      ? 'not_enrolled'
-      : 'hardware_unavailable';
+  if (Platform.OS === 'web') {
     return {
       success: false,
-      outcome,
+      outcome: 'hardware_unavailable',
       cancelled: false,
-      error: availability.reason ?? BIOMETRIC_ERROR_MESSAGES.not_available,
+      error:
+        'Biometric authentication is not available in a web browser. Use your caregiver account sign-in.',
     };
   }
 
   try {
+    const securityLevel = await LocalAuthentication.getEnrolledLevelAsync();
+    if (securityLevel === LocalAuthentication.SecurityLevel.NONE) {
+      return {
+        success: false,
+        outcome: 'not_enrolled',
+        cancelled: false,
+        error: NOT_SET_UP_DETAIL,
+      };
+    }
+
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage: options.promptMessage ?? 'Unlock Caregiver Dashboard',
       promptSubtitle: options.promptSubtitle ?? 'Verify your identity on this device',

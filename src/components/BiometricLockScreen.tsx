@@ -28,7 +28,7 @@ export function BiometricLockScreen({
   const theme = useTheme();
   const {
     isAvailable,
-    hardwareAvailable,
+    isEnrolled,
     isChecking,
     isAuthenticating,
     availability,
@@ -74,16 +74,17 @@ export function BiometricLockScreen({
                 contentStyle={styles.buttonContent}
                 labelStyle={styles.buttonLabel}
               >
-                {isAuthenticating ? 'Verifying…' : 'Unlock with Biometrics'}
+                {isAuthenticating
+                  ? 'Verifying…'
+                  : isEnrolled
+                    ? 'Unlock with Biometrics'
+                    : 'Unlock with Device Lock'}
               </Button>
             </View>
           ) : (
             <View style={styles.actions}>
               <Text variant="titleMedium" style={{ color: theme.colors.error }}>
-                {availability?.reason ??
-                  (hardwareAvailable
-                    ? 'No fingerprint or face unlock is enrolled on this device.'
-                    : 'Biometric authentication is not available on this device.')}
+                {availability?.reason ?? 'Set up a fingerprint or screen lock on this phone.'}
               </Text>
               <Text variant="bodyLarge" style={{ color: theme.colors.onSurfaceVariant }}>
                 Protected caregiver access requires device biometrics or your agreed account
