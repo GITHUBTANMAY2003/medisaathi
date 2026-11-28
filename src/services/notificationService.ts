@@ -23,6 +23,8 @@ export async function scheduleMedicineReminder(medicine: Medicine): Promise<Remi
   await mockDelay();
   return {
     success: true,
-    notificationIds: medicine.prescribedTimes.map((time) => `mock-notification-${medicine.id}-${time}`),
+    notificationIds: medicine.prescribedTimes.map(
+      (time) => `mock-notification-${medicine.id}-${time}`,
+    ),
   };
 }

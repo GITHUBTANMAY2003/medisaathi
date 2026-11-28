@@ -1,0 +1,21 @@
+# Changes to these paths need a review from the team lead (Member 1).
+# Turn on "Require review from Code Owners" in the main branch protection rule for this to be enforced.
+
+/package.json               @GITHUBTANMAY2003
+/package-lock.json          @GITHUBTANMAY2003
+/app.json                   @GITHUBTANMAY2003
+/tsconfig.json              @GITHUBTANMAY2003
+/babel.config.js            @GITHUBTANMAY2003
+/metro.config.js            @GITHUBTANMAY2003
+/tailwind.config.js         @GITHUBTANMAY2003
+/.gitattributes             @GITHUBTANMAY2003
+/src/types/                 @GITHUBTANMAY2003
+/src/services/*.ts          @GITHUBTANMAY2003
+/src/app/_layout.tsx        @GITHUBTANMAY2003
+/src/app/*/_layout.tsx      @GITHUBTANMAY2003
+/src/context/               @GITHUBTANMAY2003
+/src/constants/             @GITHUBTANMAY2003
+/ANTIGRAVITY_TEAM_RULES.md  @GITHUBTANMAY2003
+/AGENTS.md                  @GITHUBTANMAY2003
+/CLAUDE.md                  @GITHUBTANMAY2003
+/.github/                   @GITHUBTANMAY2003

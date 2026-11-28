@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
  * this provider with Firebase Auth; screens should keep using `useAuth()`.
  */
 
-import { MOCK_CAREGIVER_ID, MOCK_PATIENT_ID } from '@/services/mock/mockUsers';
+import { getDemoUser } from '@/services/demoAuth';
 import type { UserRole } from '@/types';
 
 export type { UserRole };
@@ -34,12 +34,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback((role: UserRole) => {
     setCaregiverVerified(false);
-    // Signs in as one of the fake users in src/services/mock so the mock services return data.
-    setUser(
-      role === 'patient'
-        ? { id: MOCK_PATIENT_ID, name: 'Ramesh Kumar', role }
-        : { id: MOCK_CAREGIVER_ID, name: 'Priya Kumar', role },
-    );
+    // Signs in as a fake demo user so the mock services return data.
+    const { id, name } = getDemoUser(role);
+    setUser({ id, name, role });
   }, []);
 
   const logout = useCallback(() => {

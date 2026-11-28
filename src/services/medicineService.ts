@@ -35,7 +35,10 @@ export async function getMedicines(userId: string): Promise<Medicine[]> {
  * @returns the updated medicine.
  * @throws if no medicine has this id.
  */
-export async function updateMedicine(medicineId: string, changes: MedicineChanges): Promise<Medicine> {
+export async function updateMedicine(
+  medicineId: string,
+  changes: MedicineChanges,
+): Promise<Medicine> {
   await mockDelay();
   const index = mockDb.medicines.findIndex((m) => m.id === medicineId);
   if (index === -1) {

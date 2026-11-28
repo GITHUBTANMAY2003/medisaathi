@@ -36,7 +36,10 @@ function RootNavigator() {
 
       <Stack.Protected guard={role === 'patient'}>
         <Stack.Screen name="(patient)" />
-        <Stack.Screen name="assistant/index" options={{ headerShown: true, title: 'AI Assistant' }} />
+        <Stack.Screen
+          name="assistant/index"
+          options={{ headerShown: true, title: 'AI Assistant' }}
+        />
       </Stack.Protected>
 
       <Stack.Protected guard={role === 'caregiver'}>

@@ -5,15 +5,9 @@
  * these types; renaming a field breaks other members' screens and services.
  */
 
-export type UserRole =
-  | "patient"
-  | "caregiver";
+export type UserRole = 'patient' | 'caregiver';
 
-export type DoseStatus =
-  | "PENDING"
-  | "TAKEN"
-  | "MISSED"
-  | "SKIPPED";
+export type DoseStatus = 'PENDING' | 'TAKEN' | 'MISSED' | 'SKIPPED';
 
 export interface UserProfile {
   id: string;
@@ -49,5 +43,5 @@ export interface CaregiverLink {
   id: string;
   patientId: string;
   caregiverId: string;
-  status: "PENDING" | "APPROVED" | "REVOKED";
+  status: 'PENDING' | 'APPROVED' | 'REVOKED';
 }

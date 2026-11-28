@@ -51,7 +51,9 @@ export default function PatientHistoryScreen() {
         onLoadStart={() => setLoading(true)}
         onLoadEnd={() => setLoading(false)}
         onError={({ nativeEvent }) => setError(nativeEvent.description || 'Network error.')}
-        onHttpError={({ nativeEvent }) => setError(`The server replied with status ${nativeEvent.statusCode}.`)}
+        onHttpError={({ nativeEvent }) =>
+          setError(`The server replied with status ${nativeEvent.statusCode}.`)
+        }
       />
       {loading ? (
         <View style={[styles.overlay, { backgroundColor: theme.colors.background }]}>

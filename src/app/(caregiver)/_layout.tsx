@@ -16,7 +16,10 @@ export default function CaregiverLayout() {
   if (!caregiverVerified) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-        <PlaceholderScreen title="Caregiver Authentication" owner="Member 7 (uses Member 6's biometrics)">
+        <PlaceholderScreen
+          title="Caregiver Authentication"
+          owner="Member 7 (uses Member 6's biometrics)"
+        >
           <PlaceholderButton label="Continue (placeholder)" onPress={markCaregiverVerified} />
           <PlaceholderButton label="Log out" mode="outlined" onPress={logout} />
         </PlaceholderScreen>

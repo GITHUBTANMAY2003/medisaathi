@@ -14,7 +14,12 @@ export default function CaregiverDashboardScreen() {
 
   return (
     <PlaceholderScreen title="Caregiver Dashboard" owner="Member 7">
-      <DataStatus label="Linked patient" loading={patient.loading} error={patient.error} onRetry={patient.reload}>
+      <DataStatus
+        label="Linked patient"
+        loading={patient.loading}
+        error={patient.error}
+        onRetry={patient.reload}
+      >
         <Text variant="headlineSmall">
           {patient.data ? patient.data.name : 'No linked patient yet.'}
         </Text>
