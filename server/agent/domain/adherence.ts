@@ -11,6 +11,7 @@ import type {
   DoseLog,
   Medicine,
   ScheduleEntry,
+  StatusTotals,
 } from '../core/agent.types';
 import { buildDaySchedule } from './schedule';
 import { addDaysToDateKey, localDateKey } from './time';
@@ -37,6 +38,16 @@ function addEntry(counts: AdherenceCounts, entry: ScheduleEntry): void {
       counts.upcoming += 1;
       break;
   }
+}
+
+/** Groups counts by recorded DoseStatus. Unconfirmed and upcoming doses are PENDING, never MISSED. */
+export function toStatusTotals(counts: AdherenceCounts): StatusTotals {
+  return {
+    TAKEN: counts.taken,
+    PENDING: counts.unconfirmed + counts.upcoming,
+    MISSED: counts.recordedMissed,
+    SKIPPED: counts.skipped,
+  };
 }
 
 export interface AdherenceInput {
@@ -75,6 +86,7 @@ export function summarizeAdherence(input: AdherenceInput): AdherenceSummary {
     fromDate,
     toDate,
     counts,
+    statusTotals: toStatusTotals(counts),
     confirmedRate: due === 0 ? null : Math.round((counts.taken / due) * 100) / 100,
     perMedicine: [...perMedicine.values()].sort((a, b) => a.medicineName.localeCompare(b.medicineName)),
   };

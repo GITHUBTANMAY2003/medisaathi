@@ -1,289 +1,428 @@
 /**
- * Core AI Engine — pending-action lifecycle (propose → approve | reject | expire).
+ * Core AI Engine — approval-gated action lifecycle.
  *
- *   PENDING_APPROVAL ──approve──► EXECUTING ──ok──► APPROVED (result stored, replayable)
- *          │                          └──error──► EXECUTION_FAILED (approve may retry)
- *          ├──reject──► REJECTED
- *          └──expiresAt passed──► EXPIRED
+ *   PENDING_APPROVAL ──approve──► APPROVED ──adapter ok──► COMPLETED (result stored; repeats replay it)
+ *          │                         └────adapter error──► FAILED (may be approved again, same key)
+ *          ├──reject──► REJECTED      (never executes)
+ *          └──expiry──► EXPIRED       (never executes)
  *
- * Gemini proposes; this service validates; a human approves; only then does
- * AgentContextService.executeApprovedReminderPlan() run. Storage-agnostic (PendingActionStore).
+ * Gemini proposes. This service validates and stores a PENDING_APPROVAL record. A person approves.
+ * Only then — after every check is repeated — does AgentContextService.executeApprovedReminderPlan()
+ * run. That adapter call is the ONLY place a reminder configuration becomes active.
+ *
+ * Independent of storage: everything goes through AgentActionRepository.
  */
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { AgentContextService } from '../adapters/agentContextService';
-import type { PendingActionStore } from '../persistence/pendingActionStore';
-import { validPrescribedTimes } from '../domain/schedule';
+import type { AgentActionRepository } from '../persistence/agentActionRepository';
+import { isValidHHMM } from '../domain/time';
 import type {
+  AgentActionRecord,
+  AgentActionStatus,
   AgentRequestContext,
   AuthContext,
   Medicine,
-  PendingAction,
   PublicAgentAction,
+  ReminderPlan,
   ReminderPlanExecutionResult,
   ReminderPlanItem,
 } from './agent.types';
 import { assertCanActForPatient } from './authorization';
 import { AgentError, isAgentError } from './errors';
+import { SAFETY_WARNINGS } from './safetyGuards';
 
 export const MAX_PENDING_ACTIONS_PER_ACTOR = 5;
 export const MAX_MEDICINES_PER_PLAN = 20;
+/** An APPROVED record older than this is treated as an interrupted execution and may be resumed. */
+export const EXECUTION_LOCK_MS = 60_000;
 
 export interface AgentActionServiceDeps {
-  store: PendingActionStore;
+  repository: AgentActionRepository;
   contextService: AgentContextService;
   ttlMs: number;
   newId?: () => string;
 }
 
-/** Context for approve/reject: identity is known, patient comes from the stored action. */
+/** Context for approve/reject: identity is known; the patient comes from the stored action. */
 export type DecisionContext = Omit<AgentRequestContext, 'patientId'>;
+
+export type ExclusionReason =
+  | 'NOT_FOUND_OR_INACTIVE'
+  | 'NO_PRESCRIBED_TIMES'
+  | 'INVALID_PRESCRIBED_TIME'
+  | 'MISSING_DOSAGE';
 
 export interface ProposalExclusion {
   medicineId: string;
-  reason: 'NOT_FOUND_OR_INACTIVE' | 'NO_PRESCRIBED_TIMES';
+  reason: ExclusionReason;
 }
 
 export type ProposalOutcome =
-  | { ok: true; action: PendingAction; excluded: ProposalExclusion[] }
+  | { ok: true; action: AgentActionRecord; excluded: ProposalExclusion[]; reused: boolean }
   | { ok: false; excluded: ProposalExclusion[] };
 
 export interface ApproveOutcome {
-  action: PendingAction;
+  action: AgentActionRecord;
   result: ReminderPlanExecutionResult;
 }
 
-/** Stable hash of exactly the medicine fields a reminder plan depends on. */
+// ─── Pure helpers ────────────────────────────────────────────────────────────
+
+const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+/** Canonical hash of the proposal; any change to the stored payload changes it. */
+export function hashPayload(payload: ReminderPlan): string {
+  return sha256([
+    payload.patientId,
+    payload.timeZone,
+    payload.source,
+    payload.items.map((i) => [i.medicineId, i.medicineName, i.dosage, [...i.times], i.instructions ?? null]),
+  ]);
+}
+
+/** Hash of exactly the medicine fields a plan depends on. */
 export function fingerprintMedicines(medicines: Medicine[]): string {
-  const canonical = [...medicines]
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .map((m) => [m.id, m.name, m.dosage, m.active, validPrescribedTimes(m)]);
-  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+  return sha256(
+    [...medicines]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((m) => [m.id, m.name, m.dosage, m.active, [...m.prescribedTimes].sort(), m.instructions ?? null]),
+  );
+}
+
+/** Builds one item exactly from the saved record, or says why it cannot (never fills gaps). */
+export function buildPlanItem(medicine: Medicine | undefined): ReminderPlanItem | ExclusionReason {
+  if (!medicine || !medicine.active) {
+    return 'NOT_FOUND_OR_INACTIVE';
+  }
+  if (medicine.dosage.trim() === '') {
+    return 'MISSING_DOSAGE';
+  }
+  if (medicine.prescribedTimes.length === 0) {
+    return 'NO_PRESCRIBED_TIMES';
+  }
+  // A partially valid list would silently drop a dose, so one bad time excludes the medicine.
+  if (!medicine.prescribedTimes.every(isValidHHMM)) {
+    return 'INVALID_PRESCRIBED_TIME';
+  }
+  return {
+    medicineId: medicine.id,
+    medicineName: medicine.name,
+    dosage: medicine.dosage,
+    times: [...new Set(medicine.prescribedTimes)].sort(),
+    ...(medicine.instructions ? { instructions: medicine.instructions } : {}),
+  };
 }
 
 export function describePlan(items: ReminderPlanItem[]): string {
   return `Daily reminders for ${items.map((i) => `${i.medicineName} (${i.times.join(', ')})`).join(', ')}`;
 }
 
-export function toPublicAction(action: PendingAction): PublicAgentAction {
+export function reviewLines(items: ReminderPlanItem[]): string[] {
+  return items.map(
+    (i) => `${i.medicineName} — ${i.dosage} — at ${i.times.join(', ')}${i.instructions ? ` — ${i.instructions}` : ''}`,
+  );
+}
+
+export function toPublicAction(action: AgentActionRecord): PublicAgentAction {
+  const decided =
+    action.approvedByUserId && action.approvedByRole
+      ? { userId: action.approvedByUserId, role: action.approvedByRole }
+      : action.rejectedByUserId && action.rejectedByRole
+        ? { userId: action.rejectedByUserId, role: action.rejectedByRole }
+        : undefined;
   return {
     actionId: action.actionId,
-    type: action.type,
-    description: describePlan(action.plan.items),
-    status: action.status === 'EXECUTING' ? 'PENDING_APPROVAL' : action.status,
+    actionType: action.actionType,
+    type: action.actionType,
+    description: describePlan(action.proposedPayload.items),
+    reviewLines: reviewLines(action.proposedPayload.items),
+    disclaimer: SAFETY_WARNINGS.draftDisclaimer,
+    status: action.status,
     patientId: action.patientId,
     proposedBy: { userId: action.actorUserId, role: action.actorRole },
-    ...(action.decidedByUserId && action.decidedByRole
-      ? { decidedBy: { userId: action.decidedByUserId, role: action.decidedByRole } }
-      : {}),
+    ...(decided ? { decidedBy: decided } : {}),
     createdAt: action.createdAt,
     expiresAt: action.expiresAt,
-    details: action.plan,
+    ...(action.approvedAt ? { approvedAt: action.approvedAt } : {}),
+    ...(action.executedAt ? { executedAt: action.executedAt } : {}),
+    proposedPayload: action.proposedPayload,
   };
 }
 
+// ─── Service ─────────────────────────────────────────────────────────────────
+
 export class AgentActionService {
-  private readonly store: PendingActionStore;
+  private readonly repo: AgentActionRepository;
   private readonly contextService: AgentContextService;
   private readonly ttlMs: number;
   private readonly newId: () => string;
 
   constructor(deps: AgentActionServiceDeps) {
-    this.store = deps.store;
+    this.repo = deps.repository;
     this.contextService = deps.contextService;
     this.ttlMs = deps.ttlMs;
     this.newId = deps.newId ?? randomUUID;
   }
 
   /**
-   * Creates a PENDING_APPROVAL reminder plan. Writes NOTHING to patient data.
-   * Times are copied from the verified prescription; the model only chooses medicine ids.
+   * Steps 2–6: read the saved medicines, check completeness, build the structured proposal from
+   * the saved record only, and store it as PENDING_APPROVAL. Writes NOTHING to patient data.
    */
   async proposeReminderPlan(ctx: AgentRequestContext, medicineIds: string[]): Promise<ProposalOutcome> {
     assertCanActForPatient(ctx.auth, ctx.patientId);
 
-    const ids = [...new Set(medicineIds)].slice(0, MAX_MEDICINES_PER_PLAN);
+    // Canonical order, so the same request always yields the same payload (and payload hash).
+    const ids = [...new Set(medicineIds)].sort().slice(0, MAX_MEDICINES_PER_PLAN);
     const medicines = await this.contextService.getMyMedicines(ctx);
 
     const excluded: ProposalExclusion[] = [];
-    const chosen: Medicine[] = [];
     const items: ReminderPlanItem[] = [];
+    const used: Medicine[] = [];
     for (const id of ids) {
-      const medicine = medicines.find((m) => m.id === id && m.active);
-      if (!medicine) {
-        excluded.push({ medicineId: id, reason: 'NOT_FOUND_OR_INACTIVE' });
-        continue;
+      const medicine = medicines.find((m) => m.id === id);
+      const item = buildPlanItem(medicine);
+      if (typeof item === 'string') {
+        excluded.push({ medicineId: id, reason: item });
+      } else {
+        items.push(item);
+        used.push(medicine!);
       }
-      const times = validPrescribedTimes(medicine);
-      if (times.length === 0) {
-        excluded.push({ medicineId: id, reason: 'NO_PRESCRIBED_TIMES' });
-        continue;
-      }
-      chosen.push(medicine);
-      items.push({
-        medicineId: medicine.id,
-        medicineName: medicine.name,
-        dosage: medicine.dosage,
-        times,
-        ...(medicine.instructions ? { instructions: medicine.instructions } : {}),
-      });
     }
-
     if (items.length === 0) {
       return { ok: false, excluded };
     }
 
-    if ((await this.store.countPendingByActor(ctx.auth.userId, ctx.now)) >= MAX_PENDING_ACTIONS_PER_ACTOR) {
+    const proposedPayload: ReminderPlan = { patientId: ctx.patientId, timeZone: ctx.timeZone, source: 'PRESCRIBED_TIMES', items };
+    const proposedPayloadHash = hashPayload(proposedPayload);
+
+    const duplicate = await this.store(() =>
+      this.repo.findOpenDuplicate({ actorUserId: ctx.auth.userId, patientId: ctx.patientId, proposedPayloadHash, now: ctx.now }),
+    );
+    if (duplicate) {
+      return { ok: true, action: duplicate, excluded, reused: true }; // the same draft, asked for again
+    }
+    if ((await this.store(() => this.repo.countPendingByActor(ctx.auth.userId, ctx.now))) >= MAX_PENDING_ACTIONS_PER_ACTOR) {
       throw new AgentError('TOO_MANY_PENDING_ACTIONS', 'pending action limit reached');
     }
 
+    const actionId = this.newId();
     const createdAt = ctx.now.toISOString();
-    const action: PendingAction = {
-      actionId: this.newId(),
-      type: 'CREATE_REMINDER_PLAN',
-      patientId: ctx.patientId,
+    const action: AgentActionRecord = {
+      actionId,
+      actionType: 'CREATE_REMINDER_PLAN',
       actorUserId: ctx.auth.userId,
       actorRole: ctx.auth.role,
-      plan: { patientId: ctx.patientId, timeZone: ctx.timeZone, source: 'PRESCRIBED_TIMES', items },
-      planFingerprint: fingerprintMedicines(chosen),
+      patientId: ctx.patientId,
+      proposedPayload,
+      proposedPayloadHash,
+      medicineFingerprint: fingerprintMedicines(used),
+      idempotencyKey: `reminder-plan:${actionId}`,
       status: 'PENDING_APPROVAL',
       createdAt,
       expiresAt: new Date(ctx.now.getTime() + this.ttlMs).toISOString(),
       audit: [{ event: 'PROPOSED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at: createdAt }],
     };
-    await this.store.create(action);
-    return { ok: true, action, excluded };
+    await this.store(() => this.repo.create(action));
+    return { ok: true, action, excluded, reused: false };
   }
 
+  /** Steps 9–12. Every check is repeated against current data before the single adapter call. */
   async approve(ctx: DecisionContext, actionId: string): Promise<ApproveOutcome> {
     const action = await this.loadAuthorized(ctx.auth, actionId);
 
-    if (action.status === 'APPROVED' && action.result) {
-      return { action, result: { ...action.result, alreadyExecuted: true } }; // idempotent replay
+    // Repeated request after success: return the stored result, never execute again.
+    if (action.status === 'COMPLETED' && action.result) {
+      return { action, result: { ...action.result, alreadyExecuted: true } };
     }
-    await this.assertDecidable(ctx, action);
 
+    const resumable = action.status === 'APPROVED' && isStaleLock(action, ctx.now);
+    if (!resumable) {
+      this.assertStatus(action.status, ['PENDING_APPROVAL', 'FAILED']);
+      await this.assertNotExpired(ctx, action);
+    }
+
+    // Integrity: the stored proposal must be exactly what was proposed.
+    if (hashPayload(action.proposedPayload) !== action.proposedPayloadHash || action.proposedPayload.patientId !== action.patientId) {
+      await this.fail(ctx, action, 'PAYLOAD_MODIFIED');
+      throw new AgentError('PAYLOAD_MODIFIED', 'stored proposal does not match its hash');
+    }
+
+    // Revalidate against the CURRENT saved prescription.
     const requestCtx: AgentRequestContext = { ...ctx, patientId: action.patientId };
-    const current = (await this.contextService.getMyMedicines(requestCtx)).filter((m) =>
-      action.plan.items.some((i) => i.medicineId === m.id),
-    );
-    if (current.length !== action.plan.items.length || fingerprintMedicines(current) !== action.planFingerprint) {
-      throw new AgentError('PLAN_STALE', 'medicines changed after the plan was proposed');
+    const current = await this.contextService.getMyMedicines(requestCtx);
+    const referenced = action.proposedPayload.items.map((i) => current.find((m) => m.id === i.medicineId));
+    if (referenced.some((m) => m === undefined || !m.active)) {
+      throw new AgentError('INVALID_MEDICINE_REFERENCE', 'a referenced medicine no longer exists or is inactive');
+    }
+    const stillIdentical = action.proposedPayload.items.every((item, index) => {
+      const rebuilt = buildPlanItem(referenced[index]);
+      return typeof rebuilt !== 'string' && rebuilt.times.join(',') === item.times.join(',') && rebuilt.dosage === item.dosage;
+    });
+    if (!stillIdentical || fingerprintMedicines(referenced as Medicine[]) !== action.medicineFingerprint) {
+      throw new AgentError('PLAN_STALE', 'the saved prescription changed after the proposal');
     }
 
+    // Atomic claim: exactly one request moves the action to APPROVED and executes it.
     const at = ctx.now.toISOString();
-    const locked = await this.store.transition(actionId, ['PENDING_APPROVAL', 'EXECUTION_FAILED'], () => ({
-      status: 'EXECUTING',
-      decidedByUserId: ctx.auth.userId,
-      decidedByRole: ctx.auth.role,
-      decidedAt: at,
-    }));
-    if (!locked) {
+    const claimFrom: AgentActionStatus[] = resumable ? ['APPROVED'] : ['PENDING_APPROVAL', 'FAILED'];
+    const claimed = await this.store(() =>
+      this.repo.transition(actionId, claimFrom, (a) => ({
+        status: 'APPROVED',
+        approvedAt: at,
+        approvedByUserId: ctx.auth.userId,
+        approvedByRole: ctx.auth.role,
+        audit: [...a.audit, { event: 'APPROVED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
+      })),
+    );
+    if (!claimed) {
       return this.resolveLostRace(actionId);
     }
 
+    // THE single execution boundary.
     let result: ReminderPlanExecutionResult;
     try {
       result = await this.contextService.executeApprovedReminderPlan(requestCtx, {
-        actionId: locked.actionId,
-        patientId: locked.patientId,
-        timeZone: locked.plan.timeZone,
+        actionId: claimed.actionId,
+        idempotencyKey: claimed.idempotencyKey,
+        patientId: claimed.patientId,
+        timeZone: claimed.proposedPayload.timeZone,
         approvedByUserId: ctx.auth.userId,
         approvedByRole: ctx.auth.role,
-        items: locked.plan.items.map((i) => ({ medicineId: i.medicineId, times: [...i.times] })),
+        items: claimed.proposedPayload.items.map((i) => ({ medicineId: i.medicineId, times: [...i.times] })),
       });
     } catch (error) {
-      await this.store.transition(actionId, ['EXECUTING'], (a) => ({
-        status: 'EXECUTION_FAILED',
-        audit: [...a.audit, { event: 'EXECUTION_FAILED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
-      }));
-      if (isAgentError(error) && (error.code === 'PLAN_STALE' || error.code === 'PATIENT_NOT_LINKED')) {
-        throw error;
-      }
-      throw new AgentError('DATA_SOURCE_UNAVAILABLE', 'reminder plan execution failed');
+      const code = isAgentError(error) ? error.code : 'DATA_SOURCE_UNAVAILABLE';
+      await this.fail(ctx, claimed, code, ['APPROVED']);
+      throw isAgentError(error) && ['PLAN_STALE', 'PATIENT_NOT_LINKED', 'INVALID_MEDICINE_REFERENCE'].includes(error.code)
+        ? error
+        : new AgentError('DATA_SOURCE_UNAVAILABLE', 'reminder plan execution failed');
     }
 
-    const approved = await this.store.transition(actionId, ['EXECUTING'], (a) => ({
-      status: 'APPROVED',
-      result,
-      audit: [...a.audit, { event: 'APPROVED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
-    }));
-    if (!approved) {
+    const completed = await this.store(() =>
+      this.repo.transition(actionId, ['APPROVED'], (a) => ({
+        status: 'COMPLETED',
+        executedAt: at,
+        result,
+        audit: [...a.audit, { event: 'COMPLETED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
+      })),
+    );
+    if (!completed) {
       throw new AgentError('INTERNAL_ERROR', 'action changed during execution');
     }
-    return { action: approved, result };
+    return { action: completed, result };
   }
 
-  async reject(ctx: DecisionContext, actionId: string, reason?: string): Promise<PendingAction> {
+  /** Never executes anything. */
+  async reject(ctx: DecisionContext, actionId: string, reason?: string): Promise<AgentActionRecord> {
     const action = await this.loadAuthorized(ctx.auth, actionId);
     if (action.status === 'REJECTED') {
-      return action; // idempotent replay
+      return action; // repeated request
     }
-    await this.assertDecidable(ctx, action);
+    this.assertStatus(action.status, ['PENDING_APPROVAL', 'FAILED']);
+    await this.assertNotExpired(ctx, action);
 
     const at = ctx.now.toISOString();
-    const rejected = await this.store.transition(actionId, ['PENDING_APPROVAL', 'EXECUTION_FAILED'], (a) => ({
-      status: 'REJECTED',
-      decidedByUserId: ctx.auth.userId,
-      decidedByRole: ctx.auth.role,
-      decidedAt: at,
-      ...(reason ? { rejectionReason: reason } : {}),
-      audit: [...a.audit, { event: 'REJECTED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
-    }));
-    if (!rejected) {
-      const latest = await this.store.get(actionId);
-      if (latest?.status === 'REJECTED') {
-        return latest;
-      }
-      throw new AgentError(latest?.status === 'EXECUTING' ? 'ACTION_IN_PROGRESS' : 'ACTION_ALREADY_DECIDED');
+    const rejected = await this.store(() =>
+      this.repo.transition(actionId, ['PENDING_APPROVAL', 'FAILED'], (a) => ({
+        status: 'REJECTED',
+        rejectedAt: at,
+        rejectedByUserId: ctx.auth.userId,
+        rejectedByRole: ctx.auth.role,
+        ...(reason ? { rejectionReason: reason } : {}),
+        audit: [...a.audit, { event: 'REJECTED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
+      })),
+    );
+    if (rejected) {
+      return rejected;
     }
-    return rejected;
+    const latest = await this.store(() => this.repo.getById(actionId));
+    if (latest?.status === 'REJECTED') {
+      return latest;
+    }
+    throw new AgentError(latest?.status === 'APPROVED' ? 'ACTION_IN_PROGRESS' : 'ACTION_ALREADY_DECIDED');
   }
 
-  /** Removes proposals created by a chat turn that ultimately failed. */
+  /** Removes drafts created by a chat turn that ultimately failed (best effort). */
   async discard(actionIds: string[]): Promise<void> {
-    await Promise.all(actionIds.map((id) => this.store.delete(id)));
+    await Promise.allSettled(actionIds.map((id) => this.repo.deletePending(id)));
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────────
 
-  private async loadAuthorized(auth: AuthContext, actionId: string): Promise<PendingAction> {
-    const action = await this.store.get(actionId);
+  /** Repository errors become a safe 503; AgentErrors pass through. */
+  private async store<T>(operation: () => Promise<T>): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (isAgentError(error)) {
+        throw error;
+      }
+      throw new AgentError('ACTION_STORE_UNAVAILABLE', 'agent action repository failed');
+    }
+  }
+
+  private async loadAuthorized(auth: AuthContext, actionId: string): Promise<AgentActionRecord> {
+    const action = await this.store(() => this.repo.getById(actionId));
     if (!action) {
       throw new AgentError('ACTION_NOT_FOUND');
     }
-    // Re-checked on every decision against the CURRENT verified links (a revoked link loses access).
+    // Patient: own record only. Caregiver: CURRENT approved link (a revoked link loses access).
     assertCanActForPatient(auth, action.patientId);
     return action;
   }
 
-  private async assertDecidable(ctx: DecisionContext, action: PendingAction): Promise<void> {
-    switch (action.status) {
-      case 'EXECUTING':
-        throw new AgentError('ACTION_IN_PROGRESS');
-      case 'EXPIRED':
-        throw new AgentError('ACTION_EXPIRED');
-      case 'APPROVED':
-      case 'REJECTED':
-        throw new AgentError('ACTION_ALREADY_DECIDED');
-      case 'PENDING_APPROVAL':
-      case 'EXECUTION_FAILED':
-        break;
+  private assertStatus(status: AgentActionStatus, allowed: AgentActionStatus[]): void {
+    if (allowed.includes(status)) {
+      return;
     }
-    if (ctx.now.getTime() >= new Date(action.expiresAt).getTime()) {
-      await this.store.transition(action.actionId, ['PENDING_APPROVAL', 'EXECUTION_FAILED'], (a) => ({
-        status: 'EXPIRED',
-        audit: [...a.audit, { event: 'EXPIRED', actorUserId: 'system', actorRole: 'system', at: ctx.now.toISOString() }],
-      }));
+    if (status === 'APPROVED') {
+      throw new AgentError('ACTION_IN_PROGRESS');
+    }
+    if (status === 'EXPIRED') {
       throw new AgentError('ACTION_EXPIRED');
     }
+    throw new AgentError('ACTION_ALREADY_DECIDED');
+  }
+
+  private async assertNotExpired(ctx: DecisionContext, action: AgentActionRecord): Promise<void> {
+    if (ctx.now.getTime() < new Date(action.expiresAt).getTime()) {
+      return;
+    }
+    await this.store(() =>
+      this.repo.transition(action.actionId, ['PENDING_APPROVAL', 'FAILED'], (a) => ({
+        status: 'EXPIRED',
+        audit: [...a.audit, { event: 'EXPIRED', actorUserId: 'system', actorRole: 'system', at: ctx.now.toISOString() }],
+      })),
+    );
+    throw new AgentError('ACTION_EXPIRED');
+  }
+
+  private async fail(
+    ctx: DecisionContext,
+    action: AgentActionRecord,
+    failureCode: string,
+    from: AgentActionStatus[] = ['PENDING_APPROVAL', 'FAILED', 'APPROVED'],
+  ): Promise<void> {
+    const at = ctx.now.toISOString();
+    await this.repo
+      .transition(action.actionId, from, (a) => ({
+        status: 'FAILED',
+        failureCode,
+        audit: [...a.audit, { event: 'FAILED', actorUserId: ctx.auth.userId, actorRole: ctx.auth.role, at }],
+      }))
+      .catch(() => null); // the original error is what the caller needs to see
   }
 
   private async resolveLostRace(actionId: string): Promise<ApproveOutcome> {
-    const latest = await this.store.get(actionId);
-    if (latest?.status === 'APPROVED' && latest.result) {
+    const latest = await this.store(() => this.repo.getById(actionId));
+    if (latest?.status === 'COMPLETED' && latest.result) {
       return { action: latest, result: { ...latest.result, alreadyExecuted: true } };
     }
-    throw new AgentError(latest?.status === 'EXECUTING' ? 'ACTION_IN_PROGRESS' : 'ACTION_ALREADY_DECIDED');
+    throw new AgentError(latest?.status === 'APPROVED' ? 'ACTION_IN_PROGRESS' : 'ACTION_ALREADY_DECIDED');
   }
+}
+
+function isStaleLock(action: AgentActionRecord, now: Date): boolean {
+  return action.approvedAt !== undefined && now.getTime() - new Date(action.approvedAt).getTime() > EXECUTION_LOCK_MS;
 }

@@ -37,6 +37,7 @@ export function runAgentContextServiceContract(label: string, make: () => AgentC
       const metformin = (await service.getMyMedicines(patient())).find((m) => m.id === 'med-1')!;
       const plan = {
         actionId: '00000000-0000-4000-8000-000000000001',
+        idempotencyKey: 'reminder-plan:contract-1',
         patientId: FIXTURE_IDS.patientRamesh,
         timeZone: 'Asia/Kolkata',
         approvedByUserId: FIXTURE_IDS.patientRamesh,
@@ -56,6 +57,7 @@ export function runAgentContextServiceContract(label: string, make: () => AgentC
       await assert.rejects(
         service.executeApprovedReminderPlan(patient(), {
           actionId: '00000000-0000-4000-8000-000000000002',
+          idempotencyKey: 'reminder-plan:contract-2',
           patientId: FIXTURE_IDS.patientRamesh,
           timeZone: 'Asia/Kolkata',
           approvedByUserId: FIXTURE_IDS.patientRamesh,

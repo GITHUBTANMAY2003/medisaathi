@@ -44,6 +44,7 @@ describe('patient data retrieval (mock adapter)', () => {
   it('7-day adherence keeps recorded-missed and unconfirmed separate', async () => {
     const summary = await service.getAdherenceSummary(ramesh, 'last_7_days');
     assert.deepEqual(summary.counts, { taken: 24, skipped: 2, recordedMissed: 4, unconfirmed: 3, upcoming: 2 });
+    assert.deepEqual(summary.statusTotals, { TAKEN: 24, PENDING: 5, MISSED: 4, SKIPPED: 2 });
     assert.equal(summary.confirmedRate, 0.73);
     assert.equal(summary.fromDate, '2026-11-22');
     assert.equal(summary.toDate, '2026-11-28');
@@ -57,6 +58,23 @@ describe('patient data retrieval (mock adapter)', () => {
     );
     const lakshmi = await service.getRefillStatus(ctxFor(FIXTURE_IDS.patientLakshmi));
     assert.equal(lakshmi.find((r) => r.medicineName === 'Calcium with Vitamin D3')?.state, 'UNKNOWN');
+    const levo = lakshmi.find((r) => r.medicineName === 'Levothyroxine');
+    assert.equal(levo?.state, 'THRESHOLD_NOT_SET');
+    assert.equal(levo?.refillThreshold, undefined, 'no threshold is invented');
+  });
+
+  it('refill edge cases: stock equal to threshold is LOW; zero is OUT; negative is UNKNOWN', async () => {
+    const { refillStateFor } = await import('../domain/refill');
+    assert.equal(refillStateFor({ stock: 7, refillThreshold: 7 }), 'LOW');
+    assert.equal(refillStateFor({ stock: 8, refillThreshold: 7 }), 'OK');
+    assert.equal(refillStateFor({ stock: 0 }), 'OUT');
+    assert.equal(refillStateFor({ stock: -3, refillThreshold: 5 }), 'UNKNOWN');
+  });
+
+  it('today adherence for Ramesh at 14:00 IST', async () => {
+    const today = await service.getAdherenceSummary(ramesh, 'today');
+    assert.deepEqual(today.statusTotals, { TAKEN: 2, PENDING: 3, MISSED: 0, SKIPPED: 0 });
+    assert.equal(today.confirmedRate, 0.67); // 2 taken of 3 due (08:00 Amlodipine unconfirmed)
   });
 
   it('fixtures are deterministic for the same anchor time', () => {

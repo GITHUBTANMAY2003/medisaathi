@@ -119,6 +119,28 @@ describe('GeminiLlmClient (SDK mocked)', () => {
     );
   });
 
+  it('malformed Gemini replies are flagged, not guessed', async () => {
+    const cases = [
+      {}, // no candidates
+      { candidates: [{ finishReason: 'MALFORMED_FUNCTION_CALL' }] },
+      { candidates: [{ content: { role: 'model', parts: [] } }] }, // empty content
+      { candidates: [{ content: { role: 'model', parts: [{ functionCall: { args: {} } }] } }] }, // nameless call
+      { candidates: [{ content: { role: 'model', parts: [{ text: 'hmm', thought: true }] } }] }, // only thoughts
+    ];
+    for (const reply of cases) {
+      const turn = await clientWith(async () => reply as never).generate(request);
+      assert.equal(turn.malformed, true, JSON.stringify(reply));
+      assert.deepEqual(turn.toolCalls, []);
+    }
+  });
+
+  it('non-object function args are passed through raw for schema validation', async () => {
+    const turn = await clientWith(async () => ({
+      candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'get_my_medicines', args: 'oops' as never } }] } }],
+    })).generate(request);
+    assert.equal(turn.toolCalls[0]!.args, 'oops');
+  });
+
   it('safety-blocked responses are reported as blocked', async () => {
     const turn = await clientWith(async () => ({ promptFeedback: { blockReason: 'SAFETY' } })).generate(request);
     assert.equal(turn.blocked, true);

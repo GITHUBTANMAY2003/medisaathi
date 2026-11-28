@@ -4,7 +4,10 @@ import { after, before, describe, it } from 'node:test';
 
 import { MOCK_IDENTITIES } from '../adapters/mockAgentAuth';
 import { FIXTURE_IDS } from '../adapters/mock/fixtures';
-import { UnconfiguredLlmClient } from '../core/geminiClient';
+import express from 'express';
+
+import { type LlmRequest, UnconfiguredLlmClient } from '../core/geminiClient';
+import { createAgentModule } from '../index';
 import {
   AgentChatResponseSchema,
   ApproveActionResponseSchema,
@@ -12,7 +15,7 @@ import {
   RejectActionResponseSchema,
 } from '../core/responseSchema';
 import { DemoLlmClient, ScriptedLlmClient } from '../core/scriptedLlmClient';
-import { type TestApp, post, startTestApp } from './helpers';
+import { type TestApp, clock, post, startTestApp, testEnv } from './helpers';
 
 function expectError(res: Awaited<ReturnType<typeof post>>, status: number, errorCode: string) {
   assert.equal(res.status, status, JSON.stringify(res.json));
@@ -49,7 +52,8 @@ describe('agent REST API', () => {
     const approve = await post(app.baseUrl, `/actions/${actionId}/approve`, { user: MOCK_IDENTITIES.caregiver, body: {} });
     assert.equal(approve.status, 200);
     assert.ok(ApproveActionResponseSchema.safeParse(approve.json).success);
-    assert.equal(approve.json.action.status, 'APPROVED');
+    assert.equal(approve.json.action.status, 'COMPLETED');
+    assert.ok(approve.json.action.approvedAt && approve.json.action.executedAt);
     assert.equal(approve.json.action.decidedBy.userId, FIXTURE_IDS.caregiverPriya);
     assert.equal(approve.json.result.requiresPatientDeviceSync, true);
 
@@ -137,7 +141,91 @@ describe('agent REST API', () => {
   });
 });
 
+describe('agent REST API — identity manipulation and conversations', () => {
+  it('upstream req.user, spoofed headers and body fields never change identity', async () => {
+    const agent = createAgentModule({ env: testEnv(), clock, llm: new DemoLlmClient(), log: () => {} });
+    const app = express();
+    app.use((req, _res, next) => {
+      // A buggy/hostile upstream layer tries to pre-set a caregiver identity with wide scope.
+      (req as express.Request).user = {
+        userId: FIXTURE_IDS.caregiverMeera,
+        role: 'caregiver',
+        linkedPatientIds: [FIXTURE_IDS.patientLakshmi],
+        authSource: 'firebase',
+      };
+      next();
+    });
+    app.use('/api/agent', agent.router);
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}/api/agent`;
+    try {
+      // No mock header → the pre-set identity is discarded → 401.
+      expectError(await post(base, '/chat', { body: { message: 'hi' } }), 401, 'UNAUTHENTICATED');
+      // Spoofed identity headers are ignored; the verified identity is Ramesh, who cannot see Lakshmi.
+      expectError(
+        await post(base, '/chat', {
+          user: MOCK_IDENTITIES.patient,
+          headers: { 'x-user-id': FIXTURE_IDS.caregiverArjun, 'x-role': 'caregiver', authorization: 'Bearer forged' },
+          body: { message: 'hi', patientId: FIXTURE_IDS.patientLakshmi },
+        }),
+        403,
+        'PATIENT_NOT_LINKED',
+      );
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
+
+  it('conversationId: returned, reusable by the owner, 404 for others, 400 if malformed', async () => {
+    const app = await startTestApp({ llm: new DemoLlmClient() });
+    try {
+      const first = await post(app.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: { message: 'my medicines?' } });
+      assert.equal(first.status, 200);
+      const conversationId = first.json.conversationId as string;
+      const again = await post(app.baseUrl, '/chat', {
+        user: MOCK_IDENTITIES.patient,
+        body: { message: 'and today?', conversationId },
+      });
+      assert.equal(again.status, 200);
+      assert.equal(again.json.conversationId, conversationId);
+      expectError(
+        await post(app.baseUrl, '/chat', { user: FIXTURE_IDS.patientLakshmi, body: { message: 'hi', conversationId } }),
+        404,
+        'CONVERSATION_NOT_FOUND',
+      );
+      expectError(
+        await post(app.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: { message: 'hi', conversationId: 'abc' } }),
+        400,
+        'VALIDATION_FAILED',
+      );
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('agent REST API — failure modes', () => {
+  it('Gemini timeout → 504 LLM_TIMEOUT', async () => {
+    const hang = (request: LlmRequest) =>
+      new Promise<never>((_r, reject) => request.signal?.addEventListener('abort', () => reject(request.signal!.reason)));
+    const app = await startTestApp({ llm: new ScriptedLlmClient([hang]), limits: { overallTimeoutMs: 50 } });
+    try {
+      expectError(await post(app.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: { message: 'hi' } }), 504, 'LLM_TIMEOUT');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('malformed Gemini replies → 502 LLM_FAILED', async () => {
+    const app = await startTestApp({ llm: new ScriptedLlmClient([{ malformed: true }, { malformed: true }]) });
+    try {
+      expectError(await post(app.baseUrl, '/chat', { user: MOCK_IDENTITIES.patient, body: { message: 'hi' } }), 502, 'LLM_FAILED');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('missing Gemini API key → 503 LLM_NOT_CONFIGURED', async () => {
     const app = await startTestApp({ llm: new UnconfiguredLlmClient() });
     try {

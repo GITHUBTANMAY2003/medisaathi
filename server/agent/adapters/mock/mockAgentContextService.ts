@@ -40,7 +40,12 @@ export class MockAgentContextService implements AgentContextService {
   private medicines: Medicine[];
   private readonly doseLogsFor: (now: Date, timeZone: string) => DoseLog[];
   private readonly latencyMs: number;
+  /** Keyed by idempotencyKey: the same key never executes twice. */
   private readonly executedPlans = new Map<string, StoredPlan>();
+  /** How many times execution really ran (not replays). For tests. */
+  executionCount = 0;
+  /** patientId → medicineId → active reminder times (mock stand-in for the real reminder store). */
+  private readonly activeReminders = new Map<string, Map<string, string[]>>();
   private failNextCalls = new Set<keyof AgentContextService>();
 
   constructor(options: MockAgentContextOptions = {}) {
@@ -95,7 +100,7 @@ export class MockAgentContextService implements AgentContextService {
       throw new AgentError('PATIENT_NOT_LINKED', 'plan patient does not match request patient');
     }
 
-    const existing = this.executedPlans.get(plan.actionId);
+    const existing = this.executedPlans.get(plan.idempotencyKey);
     if (existing) {
       return { ...clone(existing.result), alreadyExecuted: true };
     }
@@ -117,7 +122,14 @@ export class MockAgentContextService implements AgentContextService {
       requiresPatientDeviceSync: plan.approvedByUserId !== plan.patientId,
       reminders,
     };
-    this.executedPlans.set(plan.actionId, { plan: clone(plan), result: clone(result) });
+    this.executionCount += 1;
+    // Mock "active reminder" state: approved configuration per medicine (replaces earlier config).
+    const patientReminders = this.activeReminders.get(plan.patientId) ?? new Map<string, string[]>();
+    for (const r of reminders) {
+      patientReminders.set(r.medicineId, [...r.times]);
+    }
+    this.activeReminders.set(plan.patientId, patientReminders);
+    this.executedPlans.set(plan.idempotencyKey, { plan: clone(plan), result: clone(result) });
     return clone(result);
   }
 
@@ -126,6 +138,11 @@ export class MockAgentContextService implements AgentContextService {
   /** Plans persisted by executeApprovedReminderPlan, for assertions. */
   getExecutedPlans(): ApprovedReminderPlan[] {
     return [...this.executedPlans.values()].map((p) => clone(p.plan));
+  }
+
+  /** Active reminder configuration for a patient after approvals: { medicineId: times }. */
+  getActiveRemindersForTest(patientId: string): Record<string, string[]> {
+    return Object.fromEntries(clone([...(this.activeReminders.get(patientId) ?? new Map()).entries()]));
   }
 
   /** Simulate a teammate editing a medicine between proposal and approval. */

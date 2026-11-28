@@ -58,8 +58,8 @@ export const fixtureMedicines: readonly Medicine[] = [
   // Lakshmi — 3 active + 1 inactive
   {
     id: 'med-4', userId: FIXTURE_IDS.patientLakshmi, name: 'Levothyroxine', dosage: '50 mcg tablet',
-    frequency: 'Once daily', prescribedTimes: ['07:00'], stock: 30, refillThreshold: 10,
-    instructions: 'Empty stomach, 30 minutes before breakfast', active: true,
+    frequency: 'Once daily', prescribedTimes: ['07:00'], stock: 30,
+    instructions: 'Empty stomach, 30 minutes before breakfast', active: true, // no threshold → THRESHOLD_NOT_SET
   },
   {
     id: 'med-6', userId: FIXTURE_IDS.patientLakshmi, name: 'Calcium with Vitamin D3', dosage: '500 mg tablet',

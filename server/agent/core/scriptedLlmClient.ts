@@ -27,7 +27,12 @@ export class ScriptedLlmClient implements LlmClient {
       throw new Error('ScriptedLlmClient: no more scripted turns');
     }
     const turn = typeof step === 'function' ? await step(request) : step;
-    return { text: turn.text ?? '', toolCalls: turn.toolCalls ?? [], blocked: turn.blocked ?? false };
+    return {
+      text: turn.text ?? '',
+      toolCalls: turn.toolCalls ?? [],
+      blocked: turn.blocked ?? false,
+      ...(turn.malformed ? { malformed: true } : {}),
+    };
   }
 }
 
@@ -51,6 +56,21 @@ function pickTool(text: string): LlmToolCall {
   return { name: 'get_my_medicines', args: {} };
 }
 
+function describeRefill(i: Record<string, any>): string {
+  switch (i.state) {
+    case 'OK':
+      return `${i.medicineName}: enough stock (${i.stock} left).`;
+    case 'LOW':
+      return `${i.medicineName}: running low — ${i.stock} left, refill level is ${i.refillThreshold}.`;
+    case 'OUT':
+      return `${i.medicineName}: out of stock.`;
+    case 'THRESHOLD_NOT_SET':
+      return `${i.medicineName}: ${i.stock} left; no refill level is set.`;
+    default:
+      return `${i.medicineName}: stock is not recorded.`;
+  }
+}
+
 function describe(results: ToolResults): string {
   const lines: string[] = [];
   for (const r of results) {
@@ -72,14 +92,14 @@ function describe(results: ToolResults): string {
           : `Today: ${doses.map((d) => `${d.time} ${d.medicineName} — ${String(d.status).toLowerCase().replace('_', ' ')}`).join('; ')}.`,
       );
     } else if (r.name === 'get_adherence_summary') {
-      const c = res.counts ?? {};
+      const c = res.detail ?? {};
       lines.push(
-        `Taken ${c.taken ?? 0}, skipped ${c.skipped ?? 0}, recorded missed ${c.recordedMissed ?? 0}, ` +
-          `not yet confirmed ${c.unconfirmed ?? 0}, upcoming ${c.upcoming ?? 0}.`,
+        `${res.period === 'last_7_days' ? 'Last 7 days' : 'Today'}: taken ${c.taken ?? 0}, skipped ${c.skipped ?? 0}, ` +
+          `recorded missed ${c.recordedMissed ?? 0}, not yet confirmed ${c.unconfirmed ?? 0}, upcoming ${c.upcoming ?? 0}.`,
       );
     } else if (r.name === 'get_refill_status') {
       const items = (res.items ?? []) as Array<Record<string, any>>;
-      lines.push(items.length === 0 ? 'No medicines to check.' : `Stock: ${items.map((i) => `${i.medicineName} ${String(i.state).toLowerCase()}`).join('; ')}.`);
+      lines.push(items.length === 0 ? 'There are no active medicines to check.' : items.map(describeRefill).join(' '));
     } else if (r.name === 'propose_reminder_plan') {
       lines.push(
         res.created

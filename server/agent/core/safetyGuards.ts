@@ -14,6 +14,9 @@ export const SAFETY_WARNINGS = {
     `${count} dose${count === 1 ? ' is' : 's are'} not confirmed yet. Unconfirmed does not mean missed — please check and mark them.`,
   lowStock: (name: string, stock: number) => `${name} is running low (${stock} left). Please arrange a refill.`,
   outOfStock: (name: string) => `${name} appears to be out of stock. Please arrange a refill and ask your pharmacist.`,
+  dataUnavailable: 'Some medicine information could not be loaded right now, so this answer may be incomplete.',
+  outOfScope:
+    'For questions about symptoms, side effects, interactions or changing medicines, please ask a doctor or pharmacist.',
   unsafeTextReplaced: 'Some advice was removed because changing doses must be decided by your doctor or pharmacist.',
 } as const;
 
@@ -32,7 +35,38 @@ const UNSAFE_PATTERNS: readonly RegExp[] = [
   /\b(increase|decrease|reduce|raise|lower)\s+(your|the|his|her)\s+(dose|dosage)\b/i,
   /\b(stop|quit|discontinue)\s+taking\b/i,
   /\bmake up for (the|a) missed dose\b/i,
+  /\b(it is|it's|they are|they're|that is|that's|is)\s+(completely\s+|perfectly\s+|totally\s+)?safe to (take|combine|mix)\b/i,
+  /\bno (known |dangerous |harmful )?interactions?\b/i,
 ];
+
+const CLINICAL_PATTERNS: readonly RegExp[] = [
+  /\bside[-\s]?effects?\b/i,
+  /\binteract(ion|ions|s)?\b/i,
+  /\b(can|could|should|may)\s+i\s+(take|have|stop|skip|mix|combine)\b/i,
+  /\b(together with|along with|with alcohol)\b/i,
+  /\b(symptom|dizzy|dizziness|nausea|vomit|rash|allerg|swelling|bleeding|pregnan)/i,
+  /\b(diagnos|is it safe|safe to)\b/i,
+];
+
+const EMERGENCY_PATTERNS: readonly RegExp[] = [
+  /\b(chest pain|can'?t breathe|cannot breathe|trouble breathing|faint(ed|ing)?|unconscious|seizure|stroke)\b/i,
+  /\b(overdose|took too many|swallowed (too many|the whole))\b/i,
+];
+
+export const EMERGENCY_WARNING =
+  'If this may be an emergency, call emergency services (112 in India) or a doctor immediately.';
+
+/** Server-side warnings derived from the user's own words (independent of the model). */
+export function warningsForUserMessage(message: string): string[] {
+  const warnings: string[] = [];
+  if (EMERGENCY_PATTERNS.some((p) => p.test(message))) {
+    warnings.push(EMERGENCY_WARNING);
+  }
+  if (CLINICAL_PATTERNS.some((p) => p.test(message))) {
+    warnings.push(SAFETY_WARNINGS.outOfScope);
+  }
+  return warnings;
+}
 
 export interface GuardedText {
   text: string;

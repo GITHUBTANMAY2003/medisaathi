@@ -12,7 +12,9 @@ import { createAgentModule } from '../index';
 try {
   const agent = createAgentModule();
   const purgeTimer = setInterval(() => {
-    void agent.actionStore.purgeExpired(new Date());
+    const now = new Date();
+    void agent.actionRepository.purgeExpired(now);
+    void agent.conversationStore.purgeExpired(now);
   }, 60_000);
   purgeTimer.unref();
 

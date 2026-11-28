@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env --import tsx dev/devServer.ts",
     "test": "node --import tsx --test \"__tests__/**/*.test.ts\"",
+    "test:live": "node --env-file-if-exists=.env --import tsx --test __tests__/live/gemini.live.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

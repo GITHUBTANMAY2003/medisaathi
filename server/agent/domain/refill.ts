@@ -1,22 +1,25 @@
 /**
  * Domain — refill status (pure).
  *
- * No "days left" estimate is produced: the shared data does not record how many units are taken
- * per dose, and guessing that would be inventing medical information.
+ * Compares the recorded stock with the configured refill threshold. Missing data is reported as
+ * missing (UNKNOWN / THRESHOLD_NOT_SET), never filled in. No "days left" estimate is produced:
+ * the shared data does not record how many units are taken per dose.
  */
 import type { Medicine, RefillState, RefillStatus } from '../core/agent.types';
 
-function stateFor(medicine: Medicine): RefillState {
-  if (medicine.stock === undefined || !Number.isFinite(medicine.stock)) {
+const isCount = (n: number | undefined): n is number => n !== undefined && Number.isFinite(n) && n >= 0;
+
+export function refillStateFor(medicine: Pick<Medicine, 'stock' | 'refillThreshold'>): RefillState {
+  if (!isCount(medicine.stock)) {
     return 'UNKNOWN';
   }
-  if (medicine.stock <= 0) {
+  if (medicine.stock === 0) {
     return 'OUT';
   }
-  if (medicine.refillThreshold !== undefined && medicine.stock <= medicine.refillThreshold) {
-    return 'LOW';
+  if (!isCount(medicine.refillThreshold)) {
+    return 'THRESHOLD_NOT_SET';
   }
-  return 'OK';
+  return medicine.stock <= medicine.refillThreshold ? 'LOW' : 'OK';
 }
 
 export function computeRefillStatus(medicines: Medicine[]): RefillStatus[] {
@@ -25,9 +28,9 @@ export function computeRefillStatus(medicines: Medicine[]): RefillStatus[] {
     .map((m) => ({
       medicineId: m.id,
       medicineName: m.name,
-      ...(m.stock !== undefined ? { stock: m.stock } : {}),
-      ...(m.refillThreshold !== undefined ? { refillThreshold: m.refillThreshold } : {}),
-      state: stateFor(m),
+      ...(isCount(m.stock) ? { stock: m.stock } : {}),
+      ...(isCount(m.refillThreshold) ? { refillThreshold: m.refillThreshold } : {}),
+      state: refillStateFor(m),
     }))
     .sort((a, b) => a.medicineName.localeCompare(b.medicineName));
 }

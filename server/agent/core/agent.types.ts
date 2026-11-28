@@ -73,13 +73,28 @@ export interface AdherenceSummary {
   fromDate: string; // YYYY-MM-DD
   toDate: string; // YYYY-MM-DD
   counts: AdherenceCounts;
+  /**
+   * The same doses grouped by the recorded DoseStatus names.
+   * PENDING = unconfirmed + upcoming (not confirmed either way); MISSED = only explicitly recorded misses.
+   */
+  statusTotals: StatusTotals;
   /** taken / (taken + skipped + recordedMissed + unconfirmed); null when nothing was due. */
   confirmedRate: number | null;
   perMedicine: Array<{ medicineId: string; medicineName: string; counts: AdherenceCounts }>;
 }
 
-/** UNKNOWN when stock is not recorded. No "days left" estimate: units per dose are not in the data. */
-export type RefillState = 'OK' | 'LOW' | 'OUT' | 'UNKNOWN';
+export interface StatusTotals {
+  TAKEN: number;
+  PENDING: number;
+  MISSED: number;
+  SKIPPED: number;
+}
+
+/**
+ * UNKNOWN when stock is not recorded; THRESHOLD_NOT_SET when stock is recorded but no refill
+ * threshold is configured (we never invent one). No "days left" estimate: units per dose are not in the data.
+ */
+export type RefillState = 'OK' | 'LOW' | 'OUT' | 'UNKNOWN' | 'THRESHOLD_NOT_SET';
 
 export interface RefillStatus {
   medicineId: string;
@@ -107,10 +122,11 @@ export interface ReminderPlan {
   items: ReminderPlanItem[];
 }
 
-/** The only input to the single write path, executeApprovedReminderPlan(). */
+/** The only input to the single write path, AgentContextService.executeApprovedReminderPlan(). */
 export interface ApprovedReminderPlan {
-  /** Also the idempotency key: executing the same actionId twice must not duplicate anything. */
   actionId: string;
+  /** Executing twice with the same key must not create anything twice. */
+  idempotencyKey: string;
   patientId: string;
   timeZone: string;
   approvedByUserId: string;
@@ -127,74 +143,146 @@ export interface ReminderPlanExecutionResult {
   reminders: Array<{ medicineId: string; medicineName: string; times: string[] }>;
 }
 
-// ─── Pending actions ─────────────────────────────────────────────────────────
+// ─── Agent actions ───────────────────────────────────────────────────────────
 
-export type PendingActionStatus =
-  | 'PENDING_APPROVAL'
-  | 'EXECUTING'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'EXPIRED'
-  | 'EXECUTION_FAILED';
+/**
+ * PENDING_APPROVAL → APPROVED (approved, execution in progress) → COMPLETED | FAILED
+ * PENDING_APPROVAL → REJECTED | EXPIRED
+ * FAILED may be approved again (same idempotencyKey). REJECTED, EXPIRED and COMPLETED never execute.
+ */
+export type AgentActionStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'COMPLETED' | 'FAILED';
 
-/** EXECUTING is internal; clients see PENDING_APPROVAL until execution finishes. */
-export type PublicActionStatus = Exclude<PendingActionStatus, 'EXECUTING'>;
-
-export type PendingActionType = 'CREATE_REMINDER_PLAN';
+export type AgentActionType = 'CREATE_REMINDER_PLAN';
 
 export interface ActionAuditEntry {
-  event: 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'EXECUTION_FAILED';
+  event: 'PROPOSED' | 'APPROVED' | 'COMPLETED' | 'FAILED' | 'REJECTED' | 'EXPIRED';
   actorUserId: string;
   actorRole: UserRole | 'system';
   at: string;
 }
 
-export interface PendingAction {
+export interface AgentActionRecord {
   actionId: string;
-  type: PendingActionType;
-  /** Whose schedule changes. */
-  patientId: string;
+  actionType: AgentActionType;
   /** Who proposed (patient or linked caregiver). */
   actorUserId: string;
   actorRole: UserRole;
-  decidedByUserId?: string;
-  decidedByRole?: UserRole;
-  plan: ReminderPlan;
-  /** Hash of the medicines the plan was built from; detects edits made before approval. */
-  planFingerprint: string;
-  status: PendingActionStatus;
+  /** Whose schedule changes. */
+  patientId: string;
+  /** Immutable after creation; protected by proposedPayloadHash. */
+  proposedPayload: ReminderPlan;
+  /** sha256 of the canonical proposedPayload. A mismatch at approval means the record was modified. */
+  proposedPayloadHash: string;
+  /** sha256 of the medicine fields the plan was built from. A mismatch means the prescription changed. */
+  medicineFingerprint: string;
+  idempotencyKey: string;
+  status: AgentActionStatus;
   createdAt: string;
   expiresAt: string;
-  decidedAt?: string;
+  approvedAt?: string;
+  approvedByUserId?: string;
+  approvedByRole?: UserRole;
+  executedAt?: string;
+  rejectedAt?: string;
+  rejectedByUserId?: string;
+  rejectedByRole?: UserRole;
   rejectionReason?: string;
+  failureCode?: string;
   result?: ReminderPlanExecutionResult;
   audit: ActionAuditEntry[];
 }
 
 export interface PublicAgentAction {
   actionId: string;
-  type: PendingActionType;
+  actionType: AgentActionType;
+  /** Same as actionType (handbook AgentResponse field name). */
+  type: AgentActionType;
+  /** One-line summary. */
   description: string;
-  status: PublicActionStatus;
+  /** One plain-language line per medicine, for the approval card. */
+  reviewLines: string[];
+  disclaimer: string;
+  status: AgentActionStatus;
   patientId: string;
   proposedBy: { userId: string; role: UserRole };
   decidedBy?: { userId: string; role: UserRole };
   createdAt: string;
   expiresAt: string;
-  details: ReminderPlan;
+  approvedAt?: string;
+  executedAt?: string;
+  proposedPayload: ReminderPlan;
 }
 
 // ─── HTTP response payloads ──────────────────────────────────────────────────
 
+/** Server-computed numbers the app can render directly (never taken from model text). */
+export interface ChatSummary {
+  today?: {
+    date: string;
+    timeZone: string;
+    totals: Record<ScheduleEntryStatus, number>;
+  };
+  adherence?: {
+    period: AdherencePeriod;
+    fromDate: string;
+    toDate: string;
+    counts: AdherenceCounts;
+    statusTotals: StatusTotals;
+    confirmedRate: number | null;
+  };
+  refill?: {
+    needsAttention: Array<{ medicineName: string; state: RefillState; stock?: number; refillThreshold?: number }>;
+  };
+}
+
+export type ToolCallOutcome =
+  | 'OK'
+  | 'UNKNOWN_TOOL'
+  | 'INVALID_ARGUMENTS'
+  | 'BUDGET_EXHAUSTED'
+  | 'PROPOSAL_LIMIT_REACHED'
+  | 'TOOL_ERROR';
+
+/** What the agent did, without arguments or results. */
+export interface ToolActivity {
+  modelRounds: number;
+  toolCalls: number;
+  calls: Array<{ tool: string; outcome: ToolCallOutcome; resultCount?: number }>;
+}
+
 export interface AgentChatResponse {
   requestId: string;
+  /** Pass back on the next chat request to continue the same conversation. */
+  conversationId: string;
   message: string;
+  summary?: ChatSummary;
+  /** The draft awaiting approval, when one was created in this turn. */
+  pendingAction?: PublicAgentAction;
+  /** Same as [pendingAction] (kept for the handbook's AgentResponse shape). */
   actions: PublicAgentAction[];
   warnings: string[];
   requiresApproval: boolean;
   pendingActionId?: string;
   reason?: string;
   toolsUsed: string[];
+  toolActivity: ToolActivity;
+}
+
+// ─── Conversations ───────────────────────────────────────────────────────────
+
+export interface ConversationTurn {
+  role: 'user' | 'assistant';
+  text: string;
+  at: string;
+}
+
+export interface ConversationRecord {
+  conversationId: string;
+  ownerUserId: string;
+  patientId: string;
+  turns: ConversationTurn[];
+  updatedAt: string;
+  expiresAt: string;
 }
 
 export interface ApproveActionResponse {

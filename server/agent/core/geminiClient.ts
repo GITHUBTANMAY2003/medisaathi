@@ -19,7 +19,8 @@ import { AgentError, isAgentError } from './errors';
 export interface LlmToolCall {
   id?: string;
   name: string;
-  args: Record<string, unknown>;
+  /** Raw model output — untrusted until validated by the tool's schema. */
+  args: unknown;
 }
 
 export interface LlmToolResult {
@@ -52,6 +53,8 @@ export interface LlmTurn {
   toolCalls: LlmToolCall[];
   /** True when the provider blocked the prompt or the answer for safety reasons. */
   blocked: boolean;
+  /** True when the reply was unusable: no candidate/content, a nameless or malformed function call. */
+  malformed?: boolean;
   providerContent?: unknown;
 }
 
@@ -79,6 +82,7 @@ export interface GeminiLlmClientOptions {
 }
 
 const BLOCKED_FINISH_REASONS = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION']);
+const MALFORMED_FINISH_REASONS = new Set(['MALFORMED_FUNCTION_CALL', 'UNEXPECTED_TOOL_CALL']);
 
 export function toGeminiContents(messages: LlmMessage[]): Content[] {
   return messages.map((message): Content => {
@@ -94,7 +98,9 @@ export function toGeminiContents(messages: LlmMessage[]): Content[] {
           parts.push({ text: message.text });
         }
         for (const call of message.toolCalls) {
-          parts.push({ functionCall: { ...(call.id ? { id: call.id } : {}), name: call.name, args: call.args } });
+          parts.push({
+            functionCall: { ...(call.id ? { id: call.id } : {}), name: call.name, args: call.args as Record<string, unknown> },
+          });
         }
         return { role: 'model', parts };
       }
@@ -161,21 +167,31 @@ export class GeminiLlmClient implements LlmClient {
       return { text: '', toolCalls: [], blocked: true };
     }
 
-    const parts = candidate?.content?.parts ?? [];
+    if (!candidate || MALFORMED_FINISH_REASONS.has(candidate.finishReason ?? '')) {
+      return { text: '', toolCalls: [], blocked: false, malformed: true };
+    }
+
+    const parts = Array.isArray(candidate.content?.parts) ? candidate.content!.parts : [];
     const text = parts
       .filter((p) => typeof p.text === 'string' && !p.thought)
       .map((p) => p.text)
       .join('')
       .trim();
-    const toolCalls: LlmToolCall[] = parts
-      .filter((p) => p.functionCall?.name)
+    const callParts = parts.filter((p) => p.functionCall);
+    const toolCalls: LlmToolCall[] = callParts
+      .filter((p) => typeof p.functionCall!.name === 'string' && p.functionCall!.name.length > 0)
       .map((p) => ({
         ...(p.functionCall!.id ? { id: p.functionCall!.id } : {}),
         name: p.functionCall!.name!,
-        args: (p.functionCall!.args ?? {}) as Record<string, unknown>,
+        args: p.functionCall!.args ?? {},
       }));
 
-    return { text, toolCalls, blocked: false, ...(candidate?.content ? { providerContent: candidate.content } : {}) };
+    // Nothing usable, or some calls had no name (we cannot answer a nameless call): ask the model to retry.
+    if ((text === '' && toolCalls.length === 0) || toolCalls.length !== callParts.length) {
+      return { text: '', toolCalls: [], blocked: false, malformed: true };
+    }
+
+    return { text, toolCalls, blocked: false, providerContent: candidate.content };
   }
 }
 

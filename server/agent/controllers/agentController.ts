@@ -82,6 +82,7 @@ export function createAgentController(deps: AgentControllerDeps): AgentControlle
       const response = await deps.orchestrator.run(
         { auth, patientId, timeZone: deps.timeZone, now: clock(), requestId: requestIdOf(res) },
         body.message,
+        body.conversationId ? { conversationId: body.conversationId } : {},
       );
       res.status(200).json(response); // already validated by the orchestrator
     }),

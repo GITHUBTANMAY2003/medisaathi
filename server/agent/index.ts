@@ -15,14 +15,17 @@ import { AgentActionService } from './core/agentActionService';
 import { type LlmClient, createGeminiLlmClient } from './core/geminiClient';
 import { AgentOrchestrator, type OrchestratorLimits } from './core/orchestrator';
 import { DemoLlmClient } from './core/scriptedLlmClient';
-import { InMemoryPendingActionStore } from './persistence/inMemoryPendingActionStore';
-import type { PendingActionStore } from './persistence/pendingActionStore';
+import type { ConversationStore } from './persistence/conversationStore';
+import { InMemoryConversationStore } from './persistence/inMemoryConversationStore';
+import type { AgentActionRepository } from './persistence/agentActionRepository';
+import { InMemoryAgentActionRepository } from './persistence/inMemoryAgentActionRepository';
 import { createAgentRouter } from './routes/agentRoutes';
 
 export interface AgentModuleOptions {
   env?: AgentEnv;
   contextService?: AgentContextService;
-  actionStore?: PendingActionStore;
+  actionRepository?: AgentActionRepository;
+  conversationStore?: ConversationStore;
   llm?: LlmClient;
   authMiddleware?: RequestHandler;
   clock?: () => Date;
@@ -36,7 +39,8 @@ export interface AgentModule {
   llm: LlmClient;
   contextService: AgentContextService;
   actionService: AgentActionService;
-  actionStore: PendingActionStore;
+  actionRepository: AgentActionRepository;
+  conversationStore: ConversationStore;
 }
 
 export function createLlmClient(env: AgentEnv): LlmClient {
@@ -46,14 +50,16 @@ export function createLlmClient(env: AgentEnv): LlmClient {
 export function createAgentModule(options: AgentModuleOptions = {}): AgentModule {
   const env = options.env ?? loadAgentEnv();
   const contextService = options.contextService ?? createAgentContextService();
-  const actionStore = options.actionStore ?? new InMemoryPendingActionStore();
+  const actionRepository = options.actionRepository ?? new InMemoryAgentActionRepository();
+  const conversationStore = options.conversationStore ?? new InMemoryConversationStore();
   const llm = options.llm ?? createLlmClient(env);
 
-  const actionService = new AgentActionService({ store: actionStore, contextService, ttlMs: env.AGENT_ACTION_TTL_MS });
+  const actionService = new AgentActionService({ repository: actionRepository, contextService, ttlMs: env.AGENT_ACTION_TTL_MS });
   const orchestrator = new AgentOrchestrator({
     llm,
     contextService,
     actionService,
+    conversationStore,
     ...(options.limits ? { limits: options.limits } : {}),
   });
   const controller = createAgentController({
@@ -69,5 +75,5 @@ export function createAgentModule(options: AgentModuleOptions = {}): AgentModule
     ...(options.log ? { log: options.log } : {}),
   });
 
-  return { router, env, llm, contextService, actionService, actionStore };
+  return { router, env, llm, contextService, actionService, actionRepository, conversationStore };
 }
