@@ -1,62 +1,142 @@
 /**
  * AI assistant. Owner: Member 5.
- * The real version calls the backend (POST /api/agent/chat and /api/agent/approve);
- * the Gemini key never goes in the app. MOCK: returns a canned reply.
- * Keep these function names and signatures (handbook Part 3).
+ * Calls the backend (POST /api/agent/chat, /api/agent/actions/:id/approve|reject) with the Firebase
+ * ID token. The Gemini key never goes in the app. Contract: server/agent/INTEGRATION_NOTES.md §3.
  */
-import { mockDelay } from './mock/mockDb';
+import { ApiError, apiRequest } from './api';
 
-/** Response shape from the handbook (Member 5, section F). */
+export type AgentActionStatus =
+  'PENDING_APPROVAL' | 'APPROVED' | 'COMPLETED' | 'FAILED' | 'REJECTED' | 'EXPIRED';
+
+export interface AgentAction {
+  actionId: string;
+  type: string;
+  actionType?: string;
+  description: string;
+  reviewLines?: string[];
+  disclaimer?: string;
+  status: AgentActionStatus;
+  patientId?: string;
+  createdAt?: string;
+  expiresAt?: string;
+}
+
+export interface AgentSummary {
+  today?: {
+    date: string;
+    totals: Partial<
+      Record<'TAKEN' | 'SKIPPED' | 'RECORDED_MISSED' | 'UNCONFIRMED' | 'UPCOMING', number>
+    >;
+  };
+  adherence?: {
+    period: string;
+    fromDate?: string;
+    toDate?: string;
+    counts?: Partial<
+      Record<'taken' | 'skipped' | 'recordedMissed' | 'unconfirmed' | 'upcoming', number>
+    >;
+    confirmedRate?: number | null;
+  };
+  refill?: {
+    needsAttention?: {
+      medicineName: string;
+      state: string;
+      stock?: number;
+      refillThreshold?: number;
+    }[];
+  };
+}
+
+/** Response shape from the handbook (Member 5, section F) plus the extra fields the server sends. */
 export interface AgentResponse {
+  requestId?: string;
+  conversationId?: string;
   message: string;
-  actions: {
-    actionId: string;
-    type: string;
-    description: string;
-    status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
-  }[];
+  actions: AgentAction[];
+  pendingAction?: AgentAction | null;
+  reason?: string;
   warnings: string[];
   requiresApproval: boolean;
+  toolsUsed?: string[];
+  summary?: AgentSummary;
 }
 
-export type AgentAction = AgentResponse['actions'][number];
+export interface ApproveResult {
+  action: AgentAction;
+  result?: {
+    planId: string;
+    alreadyExecuted: boolean;
+    requiresPatientDeviceSync: boolean;
+    reminders: { medicineId: string; medicineName: string; times: string[] }[];
+  };
+}
+
+export type ChatOptions = { conversationId?: string; patientId?: string; signal?: AbortSignal };
 
 /**
- * Owner: Member 5. Sends the user's message to the AI agent.
+ * Sends the user's message to the AI agent.
  * Proposed changes come back as actions with status PENDING_APPROVAL; nothing is saved yet.
- * @returns the agent's reply, proposed actions and warnings.
  */
-export async function sendAgentMessage(userId: string, message: string): Promise<AgentResponse> {
-  await mockDelay();
-  return {
-    message: `(Mock reply for ${userId}) You asked: "${message}". Here is a draft reminder plan for you to review.`,
-    actions: [
-      {
-        actionId: 'mock-action-1',
-        type: 'SCHEDULE_REMINDERS',
-        description: 'Add reminders at 08:00 and 20:00 for Metformin.',
-        status: 'PENDING_APPROVAL',
-      },
-    ],
-    warnings: ['This is a draft. Check timings with your doctor before approving.'],
-    requiresApproval: true,
-  };
+export async function sendAgentMessage(
+  message: string,
+  options: ChatOptions = {},
+): Promise<AgentResponse> {
+  const body: Record<string, string> = { message: message.trim().slice(0, 1000) };
+  if (options.conversationId) body.conversationId = options.conversationId;
+  if (options.patientId) body.patientId = options.patientId;
+  try {
+    const res = await apiRequest<AgentResponse>('/api/agent/chat', {
+      method: 'POST',
+      body,
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    return { ...res, actions: res.actions ?? [], warnings: res.warnings ?? [] };
+  } catch (err) {
+    // The conversation expired (30 min) or the server restarted: start a new one.
+    if (
+      err instanceof ApiError &&
+      err.code === 'CONVERSATION_NOT_FOUND' &&
+      options.conversationId
+    ) {
+      return sendAgentMessage(message, { ...options, conversationId: undefined });
+    }
+    throw err;
+  }
 }
 
-/**
- * Owner: Member 5. Approves or rejects one proposed action. The backend
- * re-checks the user and the action before carrying it out.
- * @returns the action with its new status.
- */
-export async function approveAgentAction(
-  actionId: string,
-  approved: boolean = true,
-): Promise<AgentAction> {
-  await mockDelay();
-  return {
-    actionId,
-    type: 'SCHEDULE_REMINDERS',
-    description: 'Add reminders at 08:00 and 20:00 for Metformin.',
-    status: approved ? 'APPROVED' : 'REJECTED',
-  };
+/** Approves one proposed action. The backend re-checks the user and the action first. */
+export async function approveAgentAction(actionId: string): Promise<ApproveResult> {
+  return apiRequest<ApproveResult>(`/api/agent/actions/${encodeURIComponent(actionId)}/approve`, {
+    method: 'POST',
+    body: {},
+  });
+}
+
+/** Rejects one proposed action. Nothing is executed. */
+export async function rejectAgentAction(actionId: string, reason?: string): Promise<ApproveResult> {
+  return apiRequest<ApproveResult>(`/api/agent/actions/${encodeURIComponent(actionId)}/reject`, {
+    method: 'POST',
+    body: reason ? { reason: reason.slice(0, 200) } : {},
+  });
+}
+
+/** Friendly text for agent error codes (INTEGRATION_NOTES §3.5). */
+export function agentErrorText(err: unknown): string {
+  if (!(err instanceof ApiError)) return err instanceof Error ? err.message : String(err);
+  switch (err.code) {
+    case 'LLM_NOT_CONFIGURED':
+      return 'The AI is not configured on the server (GEMINI_API_KEY / GEMINI_MODEL in server/.env).';
+    case 'LLM_TIMEOUT':
+      return 'The assistant took too long to answer. Please try again.';
+    case 'RATE_LIMITED':
+      return 'Too many messages in a minute. Please wait a moment and try again.';
+    case 'PLAN_STALE':
+    case 'INVALID_MEDICINE_REFERENCE':
+    case 'ACTION_EXPIRED':
+      return 'This draft is out of date. Please ask the assistant for a new one.';
+    case 'NO_LINKED_PATIENT':
+      return 'Link a patient first, then ask the assistant about them.';
+    default:
+      return err.message;
+  }
 }

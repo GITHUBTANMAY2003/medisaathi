@@ -3,7 +3,7 @@
 > **Integrated (merged backend).** This module now lives in `server/agent/` and runs inside the main
 > backend (`npm run dev` from `server/`, routes at `/api/agent/*`). Run every command from `server/`:
 > `npm install`, `npm run test:agent` (agent tests), `npm run test:integration` (adapter + HTTP),
-> `npm run typecheck`, and `npm run agent:dev` (this standalone dev server, reads `agent/.env`).
+> `npm run typecheck`, and `npm run agent:dev` (this standalone dev server, reads `server/.env`).
 > Integration points 1 and 2 are implemented in `server/src/agentIntegration/`. See `../INTEGRATION.md`.
 
 One Gemini function-calling orchestrator behind three REST endpoints. It runs **standalone** on
@@ -21,7 +21,7 @@ All commands are run from `server/agent/`.
 
 ```powershell
 npm install
-Copy-Item .env.example .env      # macOS: cp .env.example .env   (.env is git-ignored)
+Copy-Item .env.example .env      # run in server/ (one shared .env); macOS: cp .env.example .env
 npm test                         # 205 tests, offline (Gemini mocked)
 npm run typecheck
 npm run agent:dev                # http://localhost:5001/api/agent

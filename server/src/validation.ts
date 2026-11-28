@@ -58,6 +58,7 @@ export const medicineCreateSchema = z.strictObject({
   frequency: name(60),
   prescribedTimes: z.array(timeOfDay).min(1).max(12),
   stock: z.number().int().min(0).max(100000),
+  refillThreshold: z.number().int().min(0).max(100000).optional(),
   instructions: z.string().trim().max(500).optional(),
 });
 
@@ -68,6 +69,7 @@ export const medicinePatchSchema = z
     frequency: name(60).optional(),
     prescribedTimes: z.array(timeOfDay).min(1).max(12).optional(),
     stock: z.number().int().min(0).max(100000).optional(),
+    refillThreshold: z.number().int().min(0).max(100000).optional(),
     instructions: z.string().trim().max(500).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {

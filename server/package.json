@@ -17,8 +17,8 @@
     "test:agent": "node --import tsx --test \"agent/__tests__/**/*.test.ts\"",
     "test:integration": "node --import tsx --test \"src/agentIntegration/__tests__/*.test.ts\"",
     "test:offline": "npm run test:agent && npm run test:integration",
-    "test:agent:live": "node --env-file-if-exists=agent/.env --import tsx --test agent/__tests__/live/gemini.live.ts",
-    "agent:dev": "node --env-file-if-exists=agent/.env --import tsx agent/dev/devServer.ts"
+    "test:agent:live": "node --env-file-if-exists=.env --import tsx --test agent/__tests__/live/gemini.live.ts",
+    "agent:dev": "node --env-file-if-exists=.env --import tsx agent/dev/devServer.ts"
   },
   "dependencies": {
     "@google/genai": "3.6.1",

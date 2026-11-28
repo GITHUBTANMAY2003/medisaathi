@@ -64,9 +64,9 @@ export default function CaregiverLayout() {
 
   return (
     <Stack screenOptions={screenOptions}>
-      <Stack.Screen name="index" options={{ title: 'Caregiver Dashboard' }} />
-      <Stack.Screen name="patient" options={{ title: 'Patient Details' }} />
-      <Stack.Screen name="link-patient" options={{ title: 'Link Patient' }} />
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Caregiver view' }} />
+      <Stack.Screen name="patient" options={{ title: 'Patient details' }} />
+      <Stack.Screen name="link-patient" options={{ title: 'Link a patient' }} />
     </Stack>
   );
 }

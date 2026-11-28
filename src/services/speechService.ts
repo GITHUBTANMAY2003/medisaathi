@@ -66,6 +66,31 @@ const SPEECH_ERROR_MESSAGES: Record<ExpoSpeechRecognitionErrorCode, string> = {
 
 const SESSION_TIMEOUT_MS = 25_000;
 
+/** Browser-specific wording: the generic messages above talk about Android settings. */
+const WEB_ERROR_MESSAGES: Partial<Record<ExpoSpeechRecognitionErrorCode, string>> = {
+  'not-allowed':
+    'The browser blocked the microphone. Click the lock icon in the address bar, allow Microphone, then try again.',
+  'service-not-allowed':
+    'This browser has no voice input. Use Google Chrome or Microsoft Edge, or type instead.',
+  network:
+    'The browser could not reach its speech service. Chrome and Edge need internet for voice input (Brave and Firefox do not support it).',
+  'audio-capture': 'No microphone was found. Plug one in or check Windows sound settings.',
+};
+
+function speechError(code: ExpoSpeechRecognitionErrorCode): string {
+  if (Platform.OS === 'web') {
+    if (
+      (code === 'not-allowed' || code === 'service-not-allowed') &&
+      typeof window !== 'undefined' &&
+      window.isSecureContext === false
+    ) {
+      return 'Voice input only works on https or http://localhost. Open the app at http://localhost:8081 instead of an IP address.';
+    }
+    return WEB_ERROR_MESSAGES[code] ?? SPEECH_ERROR_MESSAGES[code];
+  }
+  return SPEECH_ERROR_MESSAGES[code];
+}
+
 let sessionActive = false;
 let activeCancel: (() => void) | null = null;
 let stopRequested = false;
@@ -101,7 +126,7 @@ export async function getMicrophonePermissionStatus(): Promise<MicrophonePermiss
       granted: false,
       status: 'unavailable',
       canAskAgain: false,
-      error: SPEECH_ERROR_MESSAGES['service-not-allowed'],
+      error: speechError('service-not-allowed'),
     };
   }
 
@@ -219,7 +244,7 @@ export async function startSpeechRecognition(options: SpeechOptions = {}): Promi
     return {
       success: false,
       transcript: '',
-      error: SPEECH_ERROR_MESSAGES['service-not-allowed'],
+      error: speechError('service-not-allowed'),
     };
   }
 
@@ -393,9 +418,7 @@ export async function startSpeechRecognition(options: SpeechOptions = {}): Promi
             finish('error', {
               success: false,
               transcript: '',
-              error:
-                SPEECH_ERROR_MESSAGES[event.error] ??
-                (event.message || SPEECH_ERROR_MESSAGES.unknown),
+              error: speechError(event.error) ?? (event.message || SPEECH_ERROR_MESSAGES.unknown),
             });
           },
         ),

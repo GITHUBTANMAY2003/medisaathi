@@ -1,5 +1,5 @@
 import { Mic, MicOff, Square } from 'lucide-react-native';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { Button, Text, useTheme } from 'react-native-paper';
 
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition';
@@ -73,7 +73,9 @@ export function VoiceInputButton({
 
   const buttonDisabled = disabled || isProcessing || !isAvailable;
   const label = !isAvailable
-    ? 'Voice input unavailable — type instead'
+    ? Platform.OS === 'web'
+      ? 'Voice needs Chrome or Edge — type instead'
+      : 'Voice input unavailable — type instead'
     : status === 'requesting_permission'
       ? 'Checking microphone…'
       : isListening

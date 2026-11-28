@@ -1,7 +1,14 @@
 import type { Router } from 'express';
 
-import { type AgentModule, type AgentModuleOptions, createAgentModule } from '../../agent/index';
+import { loadAgentEnv } from '../../agent/config/env';
+import {
+  type AgentModule,
+  type AgentModuleOptions,
+  createAgentModule,
+  createLlmClient,
+} from '../../agent/index';
 import { createAgentAuthMiddleware } from '../agentIntegration/agentAuth';
+import { FallbackLlmClient } from '../agentIntegration/fallbackLlmClient';
 import { FirestoreAgentContextService } from '../agentIntegration/firestoreAgentContextService';
 
 /**
@@ -19,9 +26,19 @@ import { FirestoreAgentContextService } from '../agentIntegration/firestoreAgent
  * Action drafts and conversations are kept in memory (one server process); see INTEGRATION.md.
  */
 export function createBackendAgentModule(overrides: AgentModuleOptions = {}): AgentModule {
+  const env = overrides.env ?? loadAgentEnv();
+  // Demo safety net (never in production, off with AGENT_FALLBACK=off): if Gemini fails,
+  // the offline demo model answers through the same tools and approval flow.
+  const useFallback =
+    !overrides.llm &&
+    env.AGENT_LLM_MODE === 'gemini' &&
+    env.NODE_ENV !== 'production' &&
+    process.env.AGENT_FALLBACK !== 'off';
   return createAgentModule({
     authMiddleware: createAgentAuthMiddleware(),
     contextService: new FirestoreAgentContextService(),
+    env,
+    ...(useFallback ? { llm: new FallbackLlmClient(createLlmClient(env)) } : {}),
     ...overrides,
   });
 }

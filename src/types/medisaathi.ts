@@ -44,6 +44,8 @@ export interface Medicine {
   prescribedTimes: string[];
   /** Units left (tablets, or ml for liquids). Reduced automatically when a dose is logged as TAKEN. */
   stock: number;
+  /** Optional: warn when stock falls to this number or below. */
+  refillThreshold?: number;
   instructions?: string;
 }
 

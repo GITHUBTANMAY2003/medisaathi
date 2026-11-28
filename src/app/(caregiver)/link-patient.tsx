@@ -1,5 +1,13 @@
-import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { router } from 'expo-router';
+
+import { LinkPatientForm } from '@/components/LinkPatientForm';
+import { Btn, Screen } from '@/components/ui';
 
 export default function LinkPatientScreen() {
-  return <PlaceholderScreen title="Link Patient" owner="Member 7" />;
+  return (
+    <Screen maxWidth={640}>
+      <LinkPatientForm />
+      <Btn label="Back to dashboard" variant="outline" onPress={() => router.back()} />
+    </Screen>
+  );
 }

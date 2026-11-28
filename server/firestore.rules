@@ -42,13 +42,14 @@ service cloud.firestore {
     }
 
     function validMedicine(d) {
-      return d.keys().hasOnly(['userId', 'name', 'dosage', 'frequency', 'prescribedTimes', 'stock', 'instructions'])
+      return d.keys().hasOnly(['userId', 'name', 'dosage', 'frequency', 'prescribedTimes', 'stock', 'refillThreshold', 'instructions'])
         && d.keys().hasAll(['userId', 'name', 'dosage', 'frequency', 'prescribedTimes', 'stock'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 120
         && d.dosage is string && d.dosage.size() > 0 && d.dosage.size() <= 60
         && d.frequency is string && d.frequency.size() > 0 && d.frequency.size() <= 60
         && d.prescribedTimes is list && d.prescribedTimes.size() > 0 && d.prescribedTimes.size() <= 12
         && d.stock is int && d.stock >= 0
+        && (!('refillThreshold' in d) || (d.refillThreshold is int && d.refillThreshold >= 0))
         && (!('instructions' in d) || (d.instructions is string && d.instructions.size() <= 500));
     }
 

@@ -15,9 +15,9 @@ export default function PatientLayout() {
 
   return (
     <Stack screenOptions={screenOptions}>
-      <Stack.Screen name="index" options={{ title: 'Dashboard' }} />
-      <Stack.Screen name="medicines" options={{ title: 'Medicines' }} />
-      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Today' }} />
+      <Stack.Screen name="medicines" options={{ title: 'My medicines' }} />
+      <Stack.Screen name="settings" options={{ title: 'Settings & caregivers' }} />
       <Stack.Screen name="history" options={{ title: 'History' }} />
     </Stack>
   );

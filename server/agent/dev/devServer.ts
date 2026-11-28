@@ -2,15 +2,24 @@
  * STANDALONE DEV SERVER — for cURL/Postman testing of the agent module only.
  * Not the MediSaathi backend: Member 4's server mounts createAgentModule().router instead.
  *
- *   cd server/agent && npm run dev      (reads server/agent/.env if present)
+ *   cd server && npm run agent:dev      (reads server/.env, the same file as the main server)
+ *
+ * It shares server/.env with the main server but always listens on AGENT_DEV_PORT (default 5001)
+ * and always uses the DEVELOPMENT-ONLY mock login (which still requires NODE_ENV=development).
  */
 import express from 'express';
 
+import { loadAgentEnv } from '../config/env';
 import { AgentConfigError } from '../core/errors';
 import { createAgentModule } from '../index';
 
 try {
-  const agent = createAgentModule();
+  const env = loadAgentEnv({
+    ...process.env,
+    PORT: process.env.AGENT_DEV_PORT || '5001',
+    AGENT_AUTH_MODE: 'mock',
+  });
+  const agent = createAgentModule({ env });
   const purgeTimer = setInterval(() => {
     const now = new Date();
     void agent.actionRepository.purgeExpired(now);

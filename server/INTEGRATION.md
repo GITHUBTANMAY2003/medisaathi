@@ -27,7 +27,7 @@ medisaathi/                          (repo root, Expo app)
     │       └── __tests__/                        offline contract, parity and HTTP tests
     ├── tests/api.test.ts            placeholder test → real agent tests (Firebase emulator)
     └── agent/                       Member 5's module. Code byte-identical to the committed server/agent/
-        └── .env.example             standalone dev server only (npm run agent:dev, port 5001)
+        (no .env here: the agent reads server/.env)
 ```
 
 The repo rules (`ANTIGRAVITY_TEAM_RULES.md` §0) map the backend to `server/` and the agent to
@@ -61,7 +61,7 @@ npm run dev                   # http://localhost:5000  (CRUD + /api/agent/*)
 npm run typecheck             # server + agent
 npm run test:offline          # agent tests + integration tests (no emulator, no network)
 npm test                      # backend suite on the Firebase emulators
-npm run agent:dev             # agent's standalone mock server on :5001 (reads agent/.env)
+npm run agent:dev             # agent's standalone mock server on :5001 (reads server/.env)
 ```
 
 App: unchanged (`npx expo start`); point `EXPO_PUBLIC_API_URL` at the server (`http://10.0.2.2:5000` on the

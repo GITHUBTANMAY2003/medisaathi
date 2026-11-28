@@ -1,7 +1,7 @@
 /**
  * OPTIONAL live Gemini integration test (real network, real API key, costs tokens).
  * NOT part of `npm test`. Run with:   npm run test:live
- * Reads server/agent/.env; skips unless GEMINI_API_KEY and GEMINI_MODEL are set.
+ * Reads server/.env (shared with the main server); skips unless GEMINI_API_KEY and GEMINI_MODEL are set.
  * Uses synthetic fixtures only — no real patient data is ever sent.
  */
 import assert from 'node:assert/strict';

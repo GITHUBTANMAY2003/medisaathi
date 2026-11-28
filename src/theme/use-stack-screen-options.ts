@@ -1,12 +1,12 @@
-import { useTheme } from 'react-native-paper';
+import { C } from './colors';
 
-/** Stack header and background colours taken from the current Paper theme. */
+/** Stack header and background colours (MediSaathi palette). */
 export function useStackScreenOptions() {
-  const theme = useTheme();
   return {
-    headerStyle: { backgroundColor: theme.colors.surface },
-    headerTintColor: theme.colors.onSurface,
-    headerTitleStyle: { fontSize: 22 },
-    contentStyle: { backgroundColor: theme.colors.background },
+    headerStyle: { backgroundColor: C.white },
+    headerTintColor: C.text,
+    headerTitleStyle: { fontSize: 20, fontWeight: '700' as const },
+    headerShadowVisible: false,
+    contentStyle: { backgroundColor: C.bg },
   };
 }
