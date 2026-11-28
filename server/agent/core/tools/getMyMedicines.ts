@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { SAFETY_WARNINGS } from '../safetyGuards';
+import { TEXT_LIMITS, forModel } from '../untrustedText';
 import { NO_PARAMETERS, defineTool } from './toolTypes';
 
 export const getMyMedicinesTool = defineTool({
@@ -21,11 +22,11 @@ export const getMyMedicinesTool = defineTool({
         count: medicines.length,
         medicines: medicines.map((m) => ({
           medicineId: m.id,
-          name: m.name,
-          dosage: m.dosage,
-          frequency: m.frequency,
-          prescribedTimes: m.prescribedTimes,
-          ...(m.instructions ? { instructions: m.instructions } : {}),
+          name: forModel(m.name, TEXT_LIMITS.name),
+          dosage: forModel(m.dosage, TEXT_LIMITS.dosage),
+          frequency: forModel(m.frequency, TEXT_LIMITS.frequency),
+          prescribedTimes: m.prescribedTimes.slice(0, 12).map((t) => forModel(t, 8)),
+          ...(m.instructions ? { instructions: forModel(m.instructions, TEXT_LIMITS.instructions) } : {}),
           ...(m.stock !== undefined ? { stock: m.stock } : {}),
           ...(m.refillThreshold !== undefined ? { refillThreshold: m.refillThreshold } : {}),
         })),

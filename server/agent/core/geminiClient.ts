@@ -12,6 +12,7 @@ import { ApiError, FunctionCallingConfigMode, GoogleGenAI, type Content, type Pa
 
 import type { AgentEnv } from '../config/env';
 import { isGeminiConfigured } from '../config/env';
+import { raceAbort } from './async';
 import { AgentError, isAgentError } from './errors';
 
 // ─── Provider-neutral types ──────────────────────────────────────────────────
@@ -193,27 +194,6 @@ export class GeminiLlmClient implements LlmClient {
 
     return { text, toolCalls, blocked: false, providerContent: candidate.content };
   }
-}
-
-/** Rejects as soon as `signal` aborts, even if the underlying promise ignores the signal. */
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) {
-    return Promise.reject(signal.reason);
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason);
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 export function mapGeminiError(error: unknown, signal?: AbortSignal): AgentError {

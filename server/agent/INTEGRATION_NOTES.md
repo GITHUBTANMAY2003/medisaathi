@@ -20,7 +20,7 @@ All commands are run from `server/agent/` and work the same in PowerShell and ma
 ```powershell
 npm install
 Copy-Item .env.example .env   # macOS: cp .env.example .env   (.env is git-ignored)
-npm test                      # 154 tests, offline, Gemini mocked
+npm test                      # 205 tests, offline, Gemini mocked
 npm run typecheck
 npm run dev                   # http://localhost:5000/api/agent  (AGENT_LLM_MODE=scripted: no key needed)
 npm run test:live             # optional: real Gemini; needs GEMINI_API_KEY and GEMINI_MODEL in .env
@@ -89,7 +89,8 @@ Alternatively, replace the fallback line in `createAgentRouter()`.
 - **Caregivers:** it lists all APPROVED links. Today's client `getLinkedPatient()` returns only one.
 - **Validation:** the controller checks `req.user` again with `AuthContextSchema`, and sends 401 if it is missing or malformed.
 - **Mock auth in production:**
-  - It refuses to start when `NODE_ENV=production` or `AGENT_AUTH_MODE` is not `mock`.
+  - It runs only when `NODE_ENV` is explicitly `development` or `test` **and** `AGENT_AUTH_MODE=mock`. An unset `NODE_ENV` is refused.
+  - Without a real `authMiddleware`, `createAgentModule()` throws at startup, so no route can run unauthenticated.
   - A production deployment must set `AGENT_AUTH_MODE=disabled` and always pass `authMiddleware`.
 - **`req.user` ownership:** `http/expressAugmentation.ts` types `req.user` as `AuthContext`.
   If Member 4 already uses `req.user` for the decoded token, keep the raw token in
@@ -274,7 +275,7 @@ Validation errors also carry `details`:
 | 409 | `ACTION_ALREADY_DECIDED`, `ACTION_IN_PROGRESS`, `PLAN_STALE`, `INVALID_MEDICINE_REFERENCE`, `PAYLOAD_MODIFIED` | refresh; for stale or invalid drafts, ask for a new one |
 | 410 | `ACTION_EXPIRED` | "draft expired — ask again" |
 | 413 | `PAYLOAD_TOO_LARGE` | shorten message |
-| 429 | `TOO_MANY_PENDING_ACTIONS` | approve or reject open drafts first |
+| 429 | `RATE_LIMITED` (has `Retry-After`), `TOO_MANY_PENDING_ACTIONS` | wait and retry / approve or reject open drafts first |
 | 500 | `INTERNAL_ERROR`, `RESPONSE_INVALID` | generic retry |
 | 502 | `LLM_FAILED`, `LLM_LOOP_LIMIT` | retry or simplify the question |
 | 503 | `LLM_NOT_CONFIGURED`, `LLM_UNAVAILABLE`, `DATA_SOURCE_UNAVAILABLE`, `ACTION_STORE_UNAVAILABLE`, `MOCK_AUTH_DISABLED` | retry later |
@@ -371,6 +372,19 @@ Pass the implementations via `createAgentModule({ actionRepository, conversation
 - A stored proposal that was edited is detected with a SHA-256 hash, marked FAILED and never executed.
 
 ---
+
+## 5b. Limits and timeouts
+
+| Limit | Default | Notes |
+|---|---|---|
+| Chat requests per user | 20 / min | `AGENT_CHAT_RATE_LIMIT_PER_MIN`; in-memory per instance; use a shared limiter or gateway limits in production |
+| Approve/reject per user | 30 / min | `AGENT_ACTION_RATE_LIMIT_PER_MIN` |
+| Chat deadline | 45 s | covers Gemini **and** adapter calls (preflight and tools) |
+| Adapter call during approval | 15 s | if execution times out the action stays APPROVED (outcome unknown); a retry after 60 s resumes with the same idempotency key |
+| Free text sent to Gemini | name/dosage/frequency 100, instructions 300 chars | control, invisible and bidi characters removed |
+| Approvable drafts | never truncated | over-long or empty records are excluded (`RECORD_UNREADABLE`) |
+
+The real adapter must make `executeApprovedReminderPlan` idempotent **under concurrency** on `idempotencyKey` (for example a transaction or create-if-absent on `carePlans/{idempotencyKey}`). A resumed execution can overlap a slow original one.
 
 ## 6. Open dependencies (blocking production, not standalone work)
 

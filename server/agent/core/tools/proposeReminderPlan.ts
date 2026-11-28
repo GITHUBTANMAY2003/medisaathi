@@ -36,9 +36,12 @@ export const proposeReminderPlanTool = defineTool({
   },
   async run(args, ctx, deps) {
     const outcome = await deps.actionService.proposeReminderPlan(ctx, args.medicineIds);
-    const exclusionWarnings = outcome.excluded
-      .filter((e) => e.reason === 'NO_PRESCRIBED_TIMES')
-      .map(() => SAFETY_WARNINGS.missingTimes);
+    const exclusionWarnings = [
+      ...(outcome.excluded.some((e) => e.reason === 'NO_PRESCRIBED_TIMES') ? [SAFETY_WARNINGS.missingTimes] : []),
+      ...(outcome.excluded.some((e) => e.reason === 'MISSING_DOSAGE' || e.reason === 'INVALID_PRESCRIBED_TIME' || e.reason === 'RECORD_UNREADABLE')
+        ? [SAFETY_WARNINGS.incompleteRecord]
+        : []),
+    ];
     if (!outcome.ok) {
       return {
         response: { created: false, error: 'NO_VALID_MEDICINES', excluded: outcome.excluded },

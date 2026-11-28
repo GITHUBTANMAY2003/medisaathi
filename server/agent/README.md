@@ -16,7 +16,7 @@ All commands are run from `server/agent/`.
 ```powershell
 npm install
 Copy-Item .env.example .env      # macOS: cp .env.example .env   (.env is git-ignored)
-npm test                         # 154 tests, offline (Gemini mocked)
+npm test                         # 205 tests, offline (Gemini mocked)
 npm run typecheck
 npm run dev                      # http://localhost:5000/api/agent
 npm run test:live                # optional, real Gemini (needs GEMINI_API_KEY + GEMINI_MODEL)

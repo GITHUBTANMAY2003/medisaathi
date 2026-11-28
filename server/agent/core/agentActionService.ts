@@ -29,19 +29,24 @@ import type {
   ReminderPlanItem,
 } from './agent.types';
 import { assertCanActForPatient } from './authorization';
+import { isDeadlineError, withTimeout } from './async';
 import { AgentError, isAgentError } from './errors';
 import { SAFETY_WARNINGS } from './safetyGuards';
+import { TEXT_LIMITS, cleanText, fitsLimit } from './untrustedText';
 
 export const MAX_PENDING_ACTIONS_PER_ACTOR = 5;
 export const MAX_MEDICINES_PER_PLAN = 20;
 /** An APPROVED record older than this is treated as an interrupted execution and may be resumed. */
 export const EXECUTION_LOCK_MS = 60_000;
+/** Default bound on each adapter call made during approval (must stay below EXECUTION_LOCK_MS). */
+export const ADAPTER_TIMEOUT_MS = 15_000;
 
 export interface AgentActionServiceDeps {
   repository: AgentActionRepository;
   contextService: AgentContextService;
   ttlMs: number;
   newId?: () => string;
+  adapterTimeoutMs?: number;
 }
 
 /** Context for approve/reject: identity is known; the patient comes from the stored action. */
@@ -51,7 +56,9 @@ export type ExclusionReason =
   | 'NOT_FOUND_OR_INACTIVE'
   | 'NO_PRESCRIBED_TIMES'
   | 'INVALID_PRESCRIBED_TIME'
-  | 'MISSING_DOSAGE';
+  | 'MISSING_DOSAGE'
+  /** Name/dosage/instructions too long or empty after cleaning: shown in full or not at all. */
+  | 'RECORD_UNREADABLE';
 
 export interface ProposalExclusion {
   medicineId: string;
@@ -95,8 +102,16 @@ export function buildPlanItem(medicine: Medicine | undefined): ReminderPlanItem 
   if (!medicine || !medicine.active) {
     return 'NOT_FOUND_OR_INACTIVE';
   }
-  if (medicine.dosage.trim() === '') {
+  if (cleanText(medicine.dosage) === '') {
     return 'MISSING_DOSAGE';
+  }
+  if (
+    cleanText(medicine.name) === '' ||
+    !fitsLimit(medicine.name, TEXT_LIMITS.name) ||
+    !fitsLimit(medicine.dosage, TEXT_LIMITS.dosage) ||
+    (medicine.instructions !== undefined && !fitsLimit(medicine.instructions, TEXT_LIMITS.instructions))
+  ) {
+    return 'RECORD_UNREADABLE';
   }
   if (medicine.prescribedTimes.length === 0) {
     return 'NO_PRESCRIBED_TIMES';
@@ -107,10 +122,11 @@ export function buildPlanItem(medicine: Medicine | undefined): ReminderPlanItem 
   }
   return {
     medicineId: medicine.id,
-    medicineName: medicine.name,
-    dosage: medicine.dosage,
+    // Cleaned (no control characters or fake line breaks) but never truncated.
+    medicineName: cleanText(medicine.name),
+    dosage: cleanText(medicine.dosage),
     times: [...new Set(medicine.prescribedTimes)].sort(),
-    ...(medicine.instructions ? { instructions: medicine.instructions } : {}),
+    ...(medicine.instructions && cleanText(medicine.instructions) ? { instructions: cleanText(medicine.instructions) } : {}),
   };
 }
 
@@ -157,12 +173,14 @@ export class AgentActionService {
   private readonly contextService: AgentContextService;
   private readonly ttlMs: number;
   private readonly newId: () => string;
+  private readonly adapterTimeoutMs: number;
 
   constructor(deps: AgentActionServiceDeps) {
     this.repo = deps.repository;
     this.contextService = deps.contextService;
     this.ttlMs = deps.ttlMs;
     this.newId = deps.newId ?? randomUUID;
+    this.adapterTimeoutMs = Math.min(deps.adapterTimeoutMs ?? ADAPTER_TIMEOUT_MS, EXECUTION_LOCK_MS - 1000);
   }
 
   /**
@@ -250,7 +268,7 @@ export class AgentActionService {
 
     // Revalidate against the CURRENT saved prescription.
     const requestCtx: AgentRequestContext = { ...ctx, patientId: action.patientId };
-    const current = await this.contextService.getMyMedicines(requestCtx);
+    const current = await withTimeout(this.contextService.getMyMedicines(requestCtx), this.adapterTimeoutMs, 'DATA_SOURCE_UNAVAILABLE');
     const referenced = action.proposedPayload.items.map((i) => current.find((m) => m.id === i.medicineId));
     if (referenced.some((m) => m === undefined || !m.active)) {
       throw new AgentError('INVALID_MEDICINE_REFERENCE', 'a referenced medicine no longer exists or is inactive');
@@ -282,7 +300,7 @@ export class AgentActionService {
     // THE single execution boundary.
     let result: ReminderPlanExecutionResult;
     try {
-      result = await this.contextService.executeApprovedReminderPlan(requestCtx, {
+      result = await withTimeout(this.contextService.executeApprovedReminderPlan(requestCtx, {
         actionId: claimed.actionId,
         idempotencyKey: claimed.idempotencyKey,
         patientId: claimed.patientId,
@@ -290,8 +308,13 @@ export class AgentActionService {
         approvedByUserId: ctx.auth.userId,
         approvedByRole: ctx.auth.role,
         items: claimed.proposedPayload.items.map((i) => ({ medicineId: i.medicineId, times: [...i.times] })),
-      });
+      }), this.adapterTimeoutMs, 'DATA_SOURCE_UNAVAILABLE');
     } catch (error) {
+      if (isDeadlineError(error)) {
+        // Outcome unknown: the write may still finish. Stay APPROVED (not FAILED); after EXECUTION_LOCK_MS a
+        // retry resumes with the SAME idempotencyKey, so the adapter can never apply the plan twice.
+        throw new AgentError('DATA_SOURCE_UNAVAILABLE', 'reminder plan execution timed out');
+      }
       const code = isAgentError(error) ? error.code : 'DATA_SOURCE_UNAVAILABLE';
       await this.fail(ctx, claimed, code, ['APPROVED']);
       throw isAgentError(error) && ['PLAN_STALE', 'PATIENT_NOT_LINKED', 'INVALID_MEDICINE_REFERENCE'].includes(error.code)

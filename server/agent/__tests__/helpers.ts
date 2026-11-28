@@ -14,7 +14,15 @@ export const TZ = 'Asia/Kolkata';
 export const clock = () => new Date(NOW);
 
 export function testEnv(overrides: Record<string, string> = {}): AgentEnv {
-  return loadAgentEnv({ NODE_ENV: 'test', AGENT_AUTH_MODE: 'mock', AGENT_LLM_MODE: 'scripted', ...overrides });
+  return loadAgentEnv({
+    NODE_ENV: 'test',
+    AGENT_AUTH_MODE: 'mock',
+    AGENT_LLM_MODE: 'scripted',
+    // Suites send many requests per minute; the limiter itself is tested separately.
+    AGENT_CHAT_RATE_LIMIT_PER_MIN: '0',
+    AGENT_ACTION_RATE_LIMIT_PER_MIN: '0',
+    ...overrides,
+  });
 }
 
 export function ctxFor(userId: string, patientId?: string, now: Date = NOW): AgentRequestContext {

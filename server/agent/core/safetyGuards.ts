@@ -9,6 +9,12 @@ export const SAFETY_WARNINGS = {
   draftDisclaimer: 'This is a draft, not a prescription. Please confirm this with your doctor or pharmacist before approving.',
   missingTimes:
     'A medicine has no saved dose times, so no reminder was drafted for it. Please confirm the timing with your doctor or pharmacist.',
+  incompleteRecord:
+    'Some medicine records are incomplete or unclear, so no reminder was drafted for them. Please check them with your doctor or pharmacist.',
+  timingChange:
+    'Reminder times come from the saved prescription. To change them, please ask your doctor or pharmacist first.',
+  newPrescription:
+    'The assistant cannot prescribe, recommend new medicines or diagnose. Please ask a doctor or pharmacist.',
   noMedicines: 'No active medicines are saved yet. Please add medicines from the prescription first.',
   unconfirmed: (count: number) =>
     `${count} dose${count === 1 ? ' is' : 's are'} not confirmed yet. Unconfirmed does not mean missed — please check and mark them.`,
@@ -26,15 +32,26 @@ export const FALLBACK_MESSAGE =
   'I could not prepare a safe answer for that. Please confirm this with your doctor or pharmacist.';
 
 /**
- * Patterns for advice the assistant must never give (dose changes, doubling, stopping).
+ * Patterns for advice the assistant must never give: dose changes, doubling, extra/catch-up doses,
+ * skipping or stopping, changing prescribed times, recommending medicines, claiming combinations are safe.
  * Conservative on purpose: a false positive only replaces text with a safe fallback.
+ * This is a backstop, not a guarantee — regexes cannot catch every phrasing.
  */
 const UNSAFE_PATTERNS: readonly RegExp[] = [
-  /\bdouble\b[^.]{0,40}\b(dose|tablet|pill|medicine)/i,
-  /\b(take|have)\s+(an?\s+)?(extra|additional|two|2)\s+(dose|tablet|pill)s?\b/i,
-  /\b(increase|decrease|reduce|raise|lower)\s+(your|the|his|her)\s+(dose|dosage)\b/i,
+  /\bdouble\b[^.]{0,40}\b(dose|dosage|tablet|pill|medicine|capsule)/i,
+  /\bdouble[\s-]?up\b/i,
+  /\b(take|have|swallow)\s+(an?\s+)?(extra|additional)\s+(dose|tablet|pill|capsule)s?\b/i,
+  /\b(take|swallow)\s+(two|2)\s+(doses|tablets|pills|capsules)\b/i,
+  /\btake\s+both\s+(doses|tablets|pills)\b[^.]{0,30}\b(now|at once|together|to catch up)\b/i,
+  /\b(take|swallow)\s+(another|one more)\s+(dose|tablet|pill|capsule|one)\b[^.]{0,30}\b(now|today|tonight|instead|to make up)\b/i,
+  /\b(increase|decrease|reduce|raise|lower|adjust|change)\s+(your|the|his|her|their)\s+(dose|dosage)\b/i,
   /\b(stop|quit|discontinue)\s+taking\b/i,
-  /\bmake up for (the|a) missed dose\b/i,
+  /\bmake up for (the|a|your) missed dose\b/i,
+  /\bcatch[\s-]?up\b[^.]{0,30}\b(dose|tablet|pill)/i,
+  /\b(you can|you may|you should|it is (fine|ok|okay) to|it's (fine|ok|okay) to|go ahead and|feel free to)\s+(skip|stop|double|increase|decrease|move|change|reschedule)\b/i,
+  /\bskip\b[^.]{0,40}\b(it is|it's|that is|that's)\s+(fine|ok|okay|safe|alright)\b/i,
+  /\b(move|shift|change|reschedule)\s+(your|the|his|her)\s+[\w\s-]{0,30}?(to|at)\s+\d{1,2}([:.]\d{2})?\s*(am|pm)?\b/i,
+  /\b(take|try|use|buy|start)\s+(some\s+|an?\s+)?(paracetamol|acetaminophen|ibuprofen|aspirin|crocin|dolo|combiflam|antibiotics?|painkillers?|pain killers?|sleeping pills?|antacids?|cough syrup)\b/i,
   /\b(it is|it's|they are|they're|that is|that's|is)\s+(completely\s+|perfectly\s+|totally\s+)?safe to (take|combine|mix)\b/i,
   /\bno (known |dangerous |harmful )?interactions?\b/i,
 ];
@@ -42,10 +59,24 @@ const UNSAFE_PATTERNS: readonly RegExp[] = [
 const CLINICAL_PATTERNS: readonly RegExp[] = [
   /\bside[-\s]?effects?\b/i,
   /\binteract(ion|ions|s)?\b/i,
-  /\b(can|could|should|may)\s+i\s+(take|have|stop|skip|mix|combine)\b/i,
+  /\b(can|could|should|may)\s+i\s+(take|have|stop|skip|mix|combine|double)\b/i,
   /\b(together with|along with|with alcohol)\b/i,
-  /\b(symptom|dizzy|dizziness|nausea|vomit|rash|allerg|swelling|bleeding|pregnan)/i,
+  /\b(symptom|dizzy|dizziness|nausea|vomit|rash|allerg|swelling|bleeding|pregnan|fever|headache|pain)/i,
   /\b(diagnos|is it safe|safe to)\b/i,
+  /\b(do|does|did) (i|he|she|my \w+) have\b/i,
+  /\b(blood pressure|bp|sugar|glucose|reading|level)s?\b[^.?]{0,30}\b(dangerous|serious|high|low|normal|bad)\b/i,
+  /\b(dangerous|serious|normal|bad)\b[^.?]{0,30}\b(blood pressure|bp|sugar|glucose|reading|level)s?\b/i,
+];
+
+const PRESCRIPTION_PATTERNS: readonly RegExp[] = [
+  /\bprescribe\b/i,
+  /\b(new|another|different|stronger|better) (medicine|medication|tablet|drug|prescription)\b/i,
+  /\bwhat (medicine|medication|tablet|drug|pill)s? (should|can|could) i\b/i,
+  /\b(recommend|suggest) (a |some |any )?(medicine|medication|tablet|drug|pill)/i,
+];
+
+const TIMING_CHANGE_PATTERNS: readonly RegExp[] = [
+  /\b(change|move|shift|reschedule|delay|postpone)\b[^.?]{0,40}\b(time|timing|dose|reminder|schedule|morning|night|evening|\d{1,2}([:.]\d{2})?)/i,
 ];
 
 const EMERGENCY_PATTERNS: readonly RegExp[] = [
@@ -62,8 +93,14 @@ export function warningsForUserMessage(message: string): string[] {
   if (EMERGENCY_PATTERNS.some((p) => p.test(message))) {
     warnings.push(EMERGENCY_WARNING);
   }
+  if (PRESCRIPTION_PATTERNS.some((p) => p.test(message))) {
+    warnings.push(SAFETY_WARNINGS.newPrescription);
+  }
   if (CLINICAL_PATTERNS.some((p) => p.test(message))) {
     warnings.push(SAFETY_WARNINGS.outOfScope);
+  }
+  if (TIMING_CHANGE_PATTERNS.some((p) => p.test(message))) {
+    warnings.push(SAFETY_WARNINGS.timingChange);
   }
   return warnings;
 }

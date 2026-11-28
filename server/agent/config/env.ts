@@ -19,7 +19,11 @@ const withDefault = <T extends z.ZodTypeAny>(schema: T, fallback: z.input<T>) =>
   z.preprocess((v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? fallback : v), schema);
 
 const EnvSchema = z.object({
-  NODE_ENV: withDefault(z.enum(['development', 'test', 'production']), 'development'),
+  /** No default on purpose: unset is NOT treated as development (mock auth then refuses to run). */
+  NODE_ENV: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.enum(['development', 'test', 'production']).optional(),
+  ),
   PORT: withDefault(z.coerce.number().int().min(1).max(65535), 5000),
   AGENT_AUTH_MODE: withDefault(z.enum(['mock', 'disabled']), 'disabled'),
   AGENT_LLM_MODE: withDefault(z.enum(['gemini', 'scripted']), 'gemini'),
@@ -30,6 +34,9 @@ const EnvSchema = z.object({
     z.string().refine(isValidTimeZone, 'must be an IANA time zone such as Asia/Kolkata'),
     'Asia/Kolkata',
   ),
+  /** Per-user requests per minute (0 disables). */
+  AGENT_CHAT_RATE_LIMIT_PER_MIN: withDefault(z.coerce.number().int().min(0).max(10_000), 20),
+  AGENT_ACTION_RATE_LIMIT_PER_MIN: withDefault(z.coerce.number().int().min(0).max(10_000), 30),
   AGENT_ACTION_TTL_MS: withDefault(z.coerce.number().int().min(10_000).max(3_600_000), 600_000),
 });
 

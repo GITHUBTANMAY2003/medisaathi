@@ -8,7 +8,8 @@
  *  5. Send conversation + allowlisted function declarations to Gemini.
  *  6-9. For each returned function call: validate name and args, execute via the registry,
  *       return the result to Gemini as data. Several calls per round are supported.
- *  10. Repeat within limits (rounds, total calls, one proposal, one malformed-reply retry, timeout).
+ *  10. Repeat within limits (rounds, total calls, one proposal, one malformed-reply retry). One overall
+ *      deadline bounds Gemini calls AND adapter calls (preflight and tools).
  *  11. Guard the final text, build the response from SERVER state, validate it with zod.
  *  12. Return it to the controller. On any failure, drafts created during the turn are discarded.
  */
@@ -19,6 +20,7 @@ import type { ConversationStore } from '../persistence/conversationStore';
 import { localDateKey } from '../domain/time';
 import type { AgentChatResponse, AgentRequestContext, ConversationRecord } from './agent.types';
 import { type AgentActionService, toPublicAction } from './agentActionService';
+import { raceAbort } from './async';
 import { AgentError } from './errors';
 import type { LlmClient, LlmMessage, LlmToolResult } from './geminiClient';
 import { AgentChatResponseSchema } from './responseSchema';
@@ -88,7 +90,7 @@ export class AgentOrchestrator {
 
     try {
       // Preflight through the adapter: enforces scope early and tells the model only a count.
-      const activeMedicineCount = (await this.deps.contextService.getMyMedicines(ctx)).length;
+      const activeMedicineCount = (await raceAbort(this.deps.contextService.getMyMedicines(ctx), controller.signal)).length;
       if (activeMedicineCount === 0) {
         state.warnings.push(SAFETY_WARNINGS.noMedicines);
       }
@@ -181,7 +183,8 @@ export class AgentOrchestrator {
       });
       const results: LlmToolResult[] = [];
       for (const call of turn.toolCalls) {
-        const response = await executeToolCall(call, ctx, toolDeps, state, this.limits);
+        // The overall deadline also bounds adapter calls made by tools.
+        const response = await raceAbort(executeToolCall(call, ctx, toolDeps, state, this.limits), signal);
         results.push({ ...(call.id ? { id: call.id } : {}), name: call.name, response });
       }
       messages.push({ role: 'tool', results });

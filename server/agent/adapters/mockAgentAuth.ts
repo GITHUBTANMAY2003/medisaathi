@@ -2,7 +2,8 @@
  * ╔══════════════════════════════════════════════════════════════════════════════╗
  * ║  DEVELOPMENT / TEST ONLY — THIS IS NOT AUTHENTICATION.                         ║
  * ║  It trusts a header to pick one of the synthetic fixture identities.          ║
- * ║  It refuses to run when NODE_ENV=production or AGENT_AUTH_MODE is not "mock". ║
+ * ║  It runs ONLY when NODE_ENV is explicitly development/test AND             ║
+ * ║  AGENT_AUTH_MODE=mock. Unset NODE_ENV is refused (fail closed).               ║
  * ╚══════════════════════════════════════════════════════════════════════════════╝
  *
  * External Adapter Layer. Replaced at INTEGRATION POINT 2 (routes/agentRoutes.ts) by Member 4's
@@ -37,14 +38,17 @@ export const MOCK_IDENTITIES = {
 const ID_SHAPE = /^[a-z0-9-]{1,64}$/;
 
 export interface MockAuthEnv {
-  NODE_ENV: string;
-  AGENT_AUTH_MODE: string;
+  NODE_ENV?: string | undefined;
+  AGENT_AUTH_MODE?: string | undefined;
 }
 
-/** Throws unless mock auth is explicitly enabled outside production. Fail closed. */
+/** Throws unless mock auth is explicitly enabled in development or test. Fail closed. */
 export function assertMockAuthAllowed(env: MockAuthEnv): void {
   if (env.NODE_ENV === 'production') {
     throw new AgentConfigError('mockAgentAuth must never run with NODE_ENV=production');
+  }
+  if (env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test') {
+    throw new AgentConfigError('mockAgentAuth requires NODE_ENV=development or NODE_ENV=test to be set explicitly');
   }
   if (env.AGENT_AUTH_MODE !== 'mock') {
     throw new AgentConfigError('mockAgentAuth requires AGENT_AUTH_MODE=mock');

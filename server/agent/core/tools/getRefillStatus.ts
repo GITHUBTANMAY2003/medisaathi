@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { SAFETY_WARNINGS } from '../safetyGuards';
+import { TEXT_LIMITS, forModel } from '../untrustedText';
 import { NO_PARAMETERS, defineTool } from './toolTypes';
 
 export const getRefillStatusTool = defineTool({
@@ -15,7 +16,10 @@ export const getRefillStatusTool = defineTool({
     parametersJsonSchema: { ...NO_PARAMETERS },
   },
   async run(_args, ctx, deps) {
-    const items = await deps.contextService.getRefillStatus(ctx);
+    const items = (await deps.contextService.getRefillStatus(ctx)).map((i) => ({
+      ...i,
+      medicineName: forModel(i.medicineName, TEXT_LIMITS.name),
+    }));
     const warnings = items.flatMap((i) =>
       i.state === 'OUT'
         ? [SAFETY_WARNINGS.outOfStock(i.medicineName)]

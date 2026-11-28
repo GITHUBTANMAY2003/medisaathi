@@ -32,6 +32,7 @@ export const ERROR_TABLE: Record<AgentErrorCode, { status: number; message: stri
   ACTION_STORE_UNAVAILABLE: { status: 503, message: 'Drafts cannot be processed right now. Please try again shortly.' },
   ACTION_EXPIRED: { status: 410, message: 'This draft has expired. Please ask for a new one.' },
   PAYLOAD_TOO_LARGE: { status: 413, message: 'The message is too long.' },
+  RATE_LIMITED: { status: 429, message: 'Too many requests. Please wait a moment and try again.' },
   TOO_MANY_PENDING_ACTIONS: { status: 429, message: 'Please approve or reject your open drafts first.' },
   INTERNAL_ERROR: { status: 500, message: 'Something went wrong. Please try again.' },
   RESPONSE_INVALID: { status: 500, message: 'Something went wrong. Please try again.' },

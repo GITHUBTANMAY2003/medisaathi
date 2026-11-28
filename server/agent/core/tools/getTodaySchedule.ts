@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { ScheduleEntryStatus } from '../agent.types';
 import { SAFETY_WARNINGS } from '../safetyGuards';
+import { TEXT_LIMITS, forModel } from '../untrustedText';
 import { NO_PARAMETERS, defineTool } from './toolTypes';
 
 export const getTodayScheduleTool = defineTool({
@@ -34,11 +35,11 @@ export const getTodayScheduleTool = defineTool({
         totals,
         doses: schedule.entries.map((e) => ({
           medicineId: e.medicineId,
-          medicineName: e.medicineName,
-          dosage: e.dosage,
+          medicineName: forModel(e.medicineName, TEXT_LIMITS.name),
+          dosage: forModel(e.dosage, TEXT_LIMITS.dosage),
           time: e.localTime,
           status: e.status,
-          ...(e.instructions ? { instructions: e.instructions } : {}),
+          ...(e.instructions ? { instructions: forModel(e.instructions, TEXT_LIMITS.instructions) } : {}),
         })),
       },
       warnings: totals.UNCONFIRMED > 0 ? [SAFETY_WARNINGS.unconfirmed(totals.UNCONFIRMED)] : [],

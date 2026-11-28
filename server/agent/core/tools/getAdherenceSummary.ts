@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { SAFETY_WARNINGS } from '../safetyGuards';
+import { TEXT_LIMITS, forModel } from '../untrustedText';
 import { defineTool } from './toolTypes';
 
 export const getAdherenceSummaryTool = defineTool({
@@ -31,7 +32,7 @@ export const getAdherenceSummaryTool = defineTool({
         statusTotals: s.statusTotals,
         detail: s.counts,
         confirmedRate: s.confirmedRate,
-        perMedicine: s.perMedicine.map((m) => ({ medicineName: m.medicineName, counts: m.counts })),
+        perMedicine: s.perMedicine.map((m) => ({ medicineName: forModel(m.medicineName, TEXT_LIMITS.name), counts: m.counts })),
       },
       warnings: s.counts.unconfirmed > 0 ? [SAFETY_WARNINGS.unconfirmed(s.counts.unconfirmed)] : [],
       summary: {

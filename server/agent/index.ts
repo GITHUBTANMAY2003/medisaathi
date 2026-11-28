@@ -12,6 +12,7 @@ import { type AgentContextService, createAgentContextService } from './adapters/
 import { type AgentEnv, loadAgentEnv } from './config/env';
 import { createAgentController } from './controllers/agentController';
 import { AgentActionService } from './core/agentActionService';
+import { AgentConfigError } from './core/errors';
 import { type LlmClient, createGeminiLlmClient } from './core/geminiClient';
 import { AgentOrchestrator, type OrchestratorLimits } from './core/orchestrator';
 import { DemoLlmClient } from './core/scriptedLlmClient';
@@ -44,7 +45,13 @@ export interface AgentModule {
 }
 
 export function createLlmClient(env: AgentEnv): LlmClient {
-  return env.AGENT_LLM_MODE === 'scripted' ? new DemoLlmClient() : createGeminiLlmClient(env);
+  if (env.AGENT_LLM_MODE === 'scripted') {
+    if (env.NODE_ENV === 'production') {
+      throw new AgentConfigError('AGENT_LLM_MODE=scripted (offline demo model) is not allowed in production');
+    }
+    return new DemoLlmClient();
+  }
+  return createGeminiLlmClient(env);
 }
 
 export function createAgentModule(options: AgentModuleOptions = {}): AgentModule {
