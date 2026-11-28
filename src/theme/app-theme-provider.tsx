@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useColorScheme as useSystemColorScheme } from 'react-native';
+import { Platform, useColorScheme as useSystemColorScheme } from 'react-native';
 import { useColorScheme as useNativeWindColorScheme } from 'nativewind';
 import { PaperProvider } from 'react-native-paper';
 
@@ -26,8 +26,16 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   const { setColorScheme } = useNativeWindColorScheme();
   const [mode, setMode] = useState<ThemeMode>('system');
   const [largeText, setLargeText] = useState(false);
+  // On web the server renders without knowing the system theme (always light).
+  // Use light for the first render so it matches, then follow the system.
+  const [mounted, setMounted] = useState(Platform.OS !== 'web');
 
-  const isDark = mode === 'system' ? systemScheme === 'dark' : mode === 'dark';
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isDark =
+    mode === 'system' ? mounted && systemScheme === 'dark' : mode === 'dark';
 
   useEffect(() => {
     setColorScheme(mode);

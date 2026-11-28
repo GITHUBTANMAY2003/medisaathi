@@ -13,7 +13,15 @@ These commands are the same in macOS Terminal and Windows PowerShell.
    npm install
    ```
 
-3. Start the dev server:
+3. Create your local settings file, then edit `EXPO_PUBLIC_WEB_URL` in it if needed:
+
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
+
+   On macOS: `cp .env.example .env.local`
+
+4. Start the dev server:
 
    ```powershell
    npx expo start
